@@ -1314,9 +1314,9 @@
       q(".roles")?.classList.add("hide");
       q(".mobile-nav")?.classList.add("hide");
       await switchRoleProd("parent");
-      await startParentNotifications();
+      if(!recoveryTestFrameMode)await startParentNotifications();
     }
-    subscribeRealtime();
+    if(!recoveryTestFrameMode)subscribeRealtime();
   }
 
   async function switchRoleProd(role){
@@ -1493,6 +1493,7 @@
   };
 
   function shouldShowGrowlogPushPrompt(){
+    if(recoveryTestFrameMode)return false;
     if(profile?.role!=="parent")return false;
     if(!growlogPushSupported())return false;
     if(Notification.permission!=="default")return false;
@@ -2030,21 +2031,24 @@
     }
   };
 
+  const recoveryTestFrameMode = window.parent !== window && new URLSearchParams(location.search).get("recovery-test-frame")==="104";
   const PENDING_PARENT_KEY = "growlog_pending_parent_signup_v10";
+  const pendingStorage=()=>recoveryTestFrameMode?sessionStorage:localStorage;
+  const pendingKey=()=>recoveryTestFrameMode?PENDING_PARENT_KEY+"_test104":PENDING_PARENT_KEY;
 
   function savePendingParentRegistration(data){
-    try{ localStorage.setItem(PENDING_PARENT_KEY, JSON.stringify(data)); }catch(_){}
+    try{ pendingStorage().setItem(pendingKey(), JSON.stringify(data)); }catch(_){}
   }
 
   function readPendingParentRegistration(){
     try{
-      const raw=localStorage.getItem(PENDING_PARENT_KEY);
+      const raw=pendingStorage().getItem(pendingKey());
       return raw ? JSON.parse(raw) : null;
     }catch(_){ return null; }
   }
 
   function clearPendingParentRegistration(){
-    try{ localStorage.removeItem(PENDING_PARENT_KEY); }catch(_){}
+    try{ pendingStorage().removeItem(pendingKey()); }catch(_){}
   }
 
   let parentRegistrationInFlight=null;
@@ -2914,7 +2918,7 @@
     const email=String(session.user.email||"").toLowerCase(), local=readPendingParentRegistration(), remote=session.user.user_metadata?.growlog_pending_registration;
     const pending=local && String(local.email||"").toLowerCase()===email?local:remote;
     if(pending && String(pending.email||"").toLowerCase()===email){$("selfRecName").value=pending.child||"";$("selfRecBirth").value=pending.birth||"";}
-    $("selfRecCode").value=joinCodeFromUrl() || (pending && String(pending.email||"").toLowerCase()===email?pending.joinCode||"":"");
+    $("selfRecCode").value=(recoveryTestFrameMode?String(window.growlogTestFrameCode||""):"") || joinCodeFromUrl() || (pending && String(pending.email||"").toLowerCase()===email?pending.joinCode||"":"");
     $("selfRecSave").onclick=async()=>{
       const child=$("selfRecName").value.trim(),birth=$("selfRecBirth").value;let joinCode=$("selfRecCode").value.trim();
       if(/^https?:\/\//i.test(joinCode)){try{const u=new URL(joinCode);if(u.origin!==location.origin)throw Error();joinCode=String(u.searchParams.get("join")||"").trim();}catch(_){joinCode="";}}
@@ -2927,6 +2931,7 @@
         if(data?.user)session.user=data.user;
         if(!await finishPendingParentRegistration())throw new Error("가입 정보 연결을 확인하지 못했습니다.");
         await loadParentDashboard();notify("아이 연결이 완료되었습니다.");
+        if(recoveryTestFrameMode)window.parent.postMessage({type:"growlog-test-linked"},location.origin);
       }catch(e){status.textContent="연결 실패: "+(e?.message||e)+". 담당 강사에게 문의해주세요.";btn.disabled=false;}
     };
   }
@@ -3970,7 +3975,7 @@
 
   function markParentRecordViewedForPwa(){
     if(profile?.role!=="parent")return;
-    try{localStorage.setItem("growlog-parent-record-viewed-v76","1");}catch(e){}
+    try{if(!recoveryTestFrameMode)localStorage.setItem("growlog-parent-record-viewed-v76","1");}catch(e){}
     try{window.markGrowlogParentRecordViewed?.();}catch(e){}
     setTimeout(()=>{try{maybeShowGrowlogPushPrompt();}catch(e){}},1200);
   }
@@ -8950,21 +8955,20 @@
     select.replaceChildren(new Option('테스트 반 선택',''));rows.forEach(c=>select.add(new Option(c.centers.name+' · '+c.program,c.id)));if(rows.some(c=>c.id===prev))select.value=prev;
   }
   window.growlogRefreshRecoveryTests=()=>testRun(async()=>{await refreshTestClasses();testStatus('테스트 전용 반 목록을 불러왔습니다.');});
-  window.growlogCreateRecoveryTestClass=()=>testRun(async()=>{
-    if(!confirm('현재 연결된 DB에 강사 미지정 테스트 센터와 수업반을 생성합니다. 운영 DB에서는 통계에 포함될 수 있습니다. 계속할까요?'))return;
+  async function createRecoveryTestClass(){
     const stamp=crypto.randomUUID().slice(0,8),name=testPrefix+' 가입복구-'+stamp;
     const center=await getOrCreateCenter(name,false);
+    $('recoveryTestDetails').textContent='생성한 테스트 센터: '+name;
     const start=todayISO(),endDate=new Date();endDate.setDate(endDate.getDate()+30);
     const end=[endDate.getFullYear(),String(endDate.getMonth()+1).padStart(2,'0'),String(endDate.getDate()).padStart(2,'0')].join('-');
     const {data,error}=await db.from('classes').insert({center_id:center.id,term:'테스트',program:'블럭동화',weekday:['일','월','화','수','목','금','토'][new Date().getDay()],class_time:'10:00:00',start_date:start,end_date:end,teacher_id:null,student_capacity:1,class_amount:0,status:'운영중'}).select('id,join_code').single();
     if(error)throw error;
-    await refreshTestClasses(data.id);testStatus('테스트 반 생성 완료. 실제 반에 연결하지 마세요.');
-  });
-  window.growlogCreateRecoveryTestAccount=()=>testRun(async()=>{
+    await refreshTestClasses(data.id);testStatus('테스트 반 생성 완료.');
+  }
+  async function createRecoveryTestAccount(){
     const {email,password}=testCredentials();
     if(!$("recoveryTestConsent").checked)throw Error('테스트 전용 이메일 및 데이터 생성 확인란을 체크하세요.');
     const c=await selectedTestClass();
-    if(!confirm('아이 정보가 없는 테스트용 Auth 계정을 생성합니다. 이메일 확인이 필요한 경우 직접 확인해야 합니다.'))return;
     const suffix=crypto.randomUUID().slice(0,8),guardian=testPrefix+' 보호자-'+suffix;
     $("recoveryTestChild").value=testPrefix+' 아이-'+suffix;$("recoveryTestBirth").value='2021-01-01';
     await withTestClient(async client=>{
@@ -8972,8 +8976,8 @@
       if(!data?.user?.id||Array.isArray(data.user.identities)&&!data.user.identities.length)throw Error('이미 사용된 이메일이거나 새 계정 생성 여부를 확인할 수 없습니다. 다른 테스트 이메일을 사용하세요.');
       testStatus(data.session?'테스트 계정 생성 요청 완료. 아래 미연결 확인을 실행하세요.':'계정 생성 요청 완료. 이메일 확인 링크는 별도 시크릿 창에서 열고, 미연결 확인을 실행하세요.');
     });
-    recoveryTestBaseline=null;testResult(['계정 생성 요청 완료','선택된 테스트 반: '+c.centers.name,'다음 단계: 미연결 확인']);
-  });
+    recoveryTestBaseline=null;testResult(['계정 생성 요청 완료','선택된 테스트 반: '+c.centers.name]);
+  }
   async function inspectRecoveryTest(expectLinked){
     const {email,password}=testCredentials(),c=await selectedTestClass();
     const name=$("recoveryTestChild").value.trim(),birth=$("recoveryTestBirth").value;
@@ -8992,7 +8996,7 @@
         if(rows.length||Number(admin.child_count)||Number(admin.enrollment_count))throw Error('이미 아이 또는 수업이 연결되어 있습니다. 새로운 테스트 계정을 사용하세요.');
         const {data:existing,error:ee}=await db.rpc('admin_recovery_find_children',{p_name:name,p_birth:birth});if(ee)throw ee;if(existing?.length)throw Error('동일한 테스트 아이가 이미 존재합니다. 새 이름을 사용하세요.');
         recoveryTestBaseline={email,classId:c.id,name,birth,parentId:admin.id};
-        testResult(['통과 · 학부모 계정 실제 로그인','통과 · 학부모 권한으로 조회한 아이 0명','통과 · 관리자 DB 확인: 아이 0명 / 수강 0건','통과 · 동일 아이 미존재']);testStatus('미연결 상태 확인 완료. 이제 시크릿 창에서 실제 학부모 화면으로 복구하세요.');return;
+        testResult(['통과 · 학부모 계정 실제 로그인','통과 · 학부모 권한으로 조회한 아이 0명','통과 · 관리자 DB 확인: 아이 0명 / 수강 0건','통과 · 동일 아이 미존재']);testStatus('미연결 상태 확인 완료.');return;
       }
       if(admin.id!==recoveryTestBaseline.parentId)throw Error('테스트 계정이 변경되었습니다.');
       if(rows.length!==1||matches.length!==1)throw Error('학부모 권한으로 조회된 아이가 정확히 한 명이 아닙니다. 아이 '+rows.length+'명 / 일치 '+matches.length+'명');
@@ -9004,18 +9008,51 @@
       const {data:existing,error:ee}=await db.rpc('admin_recovery_find_children',{p_name:name,p_birth:birth});if(ee)throw ee;
       if(existing?.length!==1||existing[0].id!==child.id)throw Error('관리자 아이 검색 결과가 일치하지 않거나 중복이 있습니다.');
       testResult(['통과 · 새 학부모 세션 로그인','통과 · 아이 이름·생년월일 일치','통과 · 부모-아이 관계 확인','통과 · 테스트 수업반/가입코드 연결 1건','통과 · 관리자 DB 아이 1명 / 수강 1건','통과 · 동일 테스트 아이 중복 없음']);
-      testStatus('실제 DB 연결 검증 통과! 학부모 화면 및 강사 명단은 별도로 눈으로 확인하세요.');
+      testStatus('실제 DB 연결 검증 통과! 학부모 화면은 아래에서 확인할 수 있습니다. 강사 명단 표시는 별도 검증이 필요합니다.');
     });
   }
-  window.growlogVerifyRecoveryBefore=()=>testRun(async()=>{recoveryTestBaseline=null;testResult([]);await inspectRecoveryTest(false);});
-  window.growlogVerifyRecoveryAfter=()=>testRun(async()=>{testResult([]);await inspectRecoveryTest(true);});
-  window.growlogShowRecoveryTestInfo=()=>testRun(async()=>{
-    const c=await selectedTestClass(),{email}=testCredentials();
-    if(!recoveryTestBaseline||recoveryTestBaseline.email!==email||recoveryTestBaseline.classId!==c.id)throw Error('미연결 확인을 먼저 실행하세요.');
-    const url=new URL(location.pathname,location.origin);url.searchParams.set('join',c.join_code);
-    $("recoveryTestInstructions").value='1. 시크릿 창(Ctrl+Shift+N)을 열고 '+new URL(location.pathname,location.origin).href+' 접속\n2. 기존 테스트 계정 로그인: '+email+'\n3. 우리 아이 연결하기에 입력:\n아이 이름: '+recoveryTestBaseline.name+'\n생년월일: '+recoveryTestBaseline.birth+'\n수업 가입코드: '+c.join_code+'\n수업 QR 주소: '+url.href+'\n4. 연결 후 관리자 창에서 연결 성공 검증을 실행하세요.';
-    testStatus('아래 안내를 복사하여 시크릿 창에서 실제 화면을 테스트하세요.');
+  let testPrepared=false;
+  window.growlogStartEasyRecoveryTest=()=>testRun(async()=>{
+    if(testPrepared)throw Error('이미 준비된 테스트입니다. 테스트 화면 열기를 눌러주세요.');
+    const base=$('recoveryTestBaseEmail').value.trim().toLowerCase();
+    if(!/^[^@+\s]+@[^@\s]+\.[^@\s]+$/.test(base))throw Error('본인이 메일을 받을 수 있는 이메일을 입력하세요.');
+    if(!$('recoveryTestConsent').checked)throw Error('테스트 데이터 생성 확인란을 체크하세요.');
+    const [local,domain]=base.split('@'),suffix=crypto.randomUUID().slice(0,8);
+    $('recoveryTestEmail').value=local+'+growlog-test-'+suffix+'@'+domain;
+    $('recoveryTestPassword').value='Gt!'+crypto.randomUUID();
+    $('recoveryTestDetails').textContent='테스트 이메일: '+$('recoveryTestEmail').value;
+    testStatus('테스트 전용 센터와 수업반 생성 중...');
+    await createRecoveryTestClass();
+    testStatus('미연결 학부모 계정 생성 중...');
+    await createRecoveryTestAccount();
+    testPrepared=true;
+    $('recoveryTestSetup').classList.add('hide');$('recoveryTestNext').classList.remove('hide');
+    $('recoveryTestDetails').textContent+=' / 테스트 이메일: '+$('recoveryTestEmail').value+' / 아이: '+$('recoveryTestChild').value;
+    try{await openEasyRecoveryFrame();}catch(e){testStatus('계정 준비 완료. 이메일 확인이 필요하면 메일함에서 인증 후 아래 [테스트 화면 열기]를 눌러주세요. 상세: '+(e?.message||e));}
   });
+  async function openEasyRecoveryFrame(){
+    if(!testPrepared)throw Error('테스트 시작을 먼저 눌러주세요.');
+    await inspectRecoveryTest(false);
+    const frame=$('recoveryTestFrame');
+    frame.classList.remove('hide');
+    const url=new URL(location.pathname,location.origin);url.searchParams.set('recovery-test-frame','104');url.searchParams.set('nonce',crypto.randomUUID());
+    frame.src=url.href;
+    testStatus('실제 학부모 화면 여는 중...');
+  }
+  window.growlogOpenEasyRecoveryFrame=()=>testRun(openEasyRecoveryFrame);
+  window.growlogVerifyRecoveryAfter=()=>testRun(async()=>{testResult([]);await inspectRecoveryTest(true);});
+  window.addEventListener('message',async ev=>{
+    const frame=$('recoveryTestFrame');
+    if(ev.origin!==location.origin||!frame||ev.source!==frame.contentWindow||profile?.role!=='admin'||!profile.active||!testPrepared||!recoveryTestBaseline)return;
+    if(ev.data?.type==='growlog-test-frame-ready'){
+      try{const c=await selectedTestClass();const {email,password}=testCredentials();if(email!==recoveryTestBaseline.email||c.id!==recoveryTestBaseline.classId)throw Error('테스트 정보 변경');frame.contentWindow.postMessage({type:'growlog-test-login',email,password,code:c.join_code,parentId:recoveryTestBaseline.parentId},location.origin);}catch(e){testStatus('테스트 화면 오류: '+e.message);}
+    }else if(ev.data?.type==='growlog-test-screen-ready'){
+      testStatus('실제 미연결 학부모 화면이 열렸습니다. 아래 테스트 아이 이름과 생년월일을 입력해 연결하세요.');
+    }else if(ev.data?.type==='growlog-test-linked'){
+      await testRun(async()=>{testResult([]);await inspectRecoveryTest(true);});
+    }else if(ev.data?.type==='growlog-test-frame-error')testStatus('학부모 화면 오류: '+String(ev.data.message||''));
+  });
+  window.growlogCloseEasyRecoveryFrame=()=>{const frame=$('recoveryTestFrame');if(frame){frame.src='about:blank';frame.classList.add('hide');}testStatus('테스트 화면을 닫았습니다. 아래 테스트 전용 데이터 정리 안내를 확인하세요.');};
 
   async function openAdminRecovery(account){
     if(profile?.role!=="admin")return;
@@ -10445,8 +10482,34 @@
       }
 
       db = window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{
-        auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+        auth:recoveryTestFrameMode?{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:"growlog-frame-test-"+crypto.randomUUID()}:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
       });
+
+      if(recoveryTestFrameMode){
+        clearPendingParentRegistration();
+        showAuth();
+        $("growlogLanding")?.classList.add("hide");
+        $("parentAuth")?.classList.add("hide");
+        let accepted=false;
+        window.addEventListener('message',async ev=>{
+          if(ev.origin!==location.origin||ev.source!==window.parent||ev.data?.type!=='growlog-test-login'||accepted)return;
+          accepted=true;
+          try{
+            const {email,password,code,parentId}=ev.data;
+            if(!testEmailOk(email)||!code||!parentId)throw Error('테스트 접속 정보가 올바르지 않습니다.');
+            const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;
+            if(data.user?.id!==parentId)throw Error('테스트 계정 불일치');
+            const p=await getProfile(data.user.id);
+            if(p.role!=='parent'||!p.active||!String(p.name||'').startsWith(testPrefix+' 보호자-'))throw Error('테스트 전용 계정만 사용 가능합니다.');
+            session=data.session;window.growlogTestFrameCode=code;
+            await routeAuthenticated();
+            if(!$('selfRecSave'))throw Error('미연결 학부모 복구 화면이 나타나지 않았습니다.');
+            window.parent.postMessage({type:'growlog-test-screen-ready'},location.origin);
+          }catch(e){try{await db.auth.signOut({scope:'local'});}catch(_){} window.parent.postMessage({type:'growlog-test-frame-error',message:String(e?.message||e)},location.origin);}
+        });
+        window.parent.postMessage({type:'growlog-test-frame-ready'},location.origin);
+        return;
+      }
 
       // 일일특강 공용 QR은 로그인/회원가입 전에 먼저 기억합니다.
       // 인증 과정에서 URL 쿼리가 사라져도 같은 진입 흐름을 유지합니다.
