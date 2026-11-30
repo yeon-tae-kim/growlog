@@ -8756,7 +8756,8 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <button class="btn" id="studentSaveButton" onclick="saveCurrentStudentRecord()" type="button">저장 완료 ✓</button>
 </div>
 <div class="form" style="margin-top:12px">
-<label for="growthAreaSelect">오늘 발견한 모습</label>
+<label id="v100AreaLabel" for="growthAreaSelect">오늘 발견한 모습</label>
+<div id="v100SceneWrap" hidden><label for="v100Scene">오늘 발견한 모습</label><p class="muted" style="font-size:12px;margin:4px 0">기억에 남는 상황과 행동 한 가지를 선택해 주세요.</p><select id="v100Scene" onchange="v100ChangeScene()"></select></div>
 <select id="growthAreaSelect" onchange="selectGrowthArea(null,this.value)">
 <option value="">수업에 맞는 성장언어를 불러오는 중...</option>
 </select>
@@ -11498,7 +11499,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=99"></script>
+<script src="./app.js?v=100"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>

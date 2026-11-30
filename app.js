@@ -116,6 +116,62 @@
     return p;
   }
 
+  // V100: one observation, selected by classroom situation; existing record schema retained.
+  const V100_NONE="오늘은 특별히 관찰된 모습이 없었어요";
+  const V100_EXTRA=[
+    [0,"표현","조립이 잘되지 않을 때 재미없다고 말했어요",true,"재미없을 수도 있어. 혹시 어려운 부분이 있으면 말해줘도 좋아."],
+    [0,"표현","손을 멈추고 선생님을 기다렸어요",true,"혼자 하기 어려울 때는 도와주세요라고 말해도 괜찮아."],
+    [0,"표현","어려운 부분을 말로 표현했어요",false,"어려운 부분을 말해줘서 고마워."],
+    [0,"표현","선생님께 도움을 요청했어요",false,"필요한 도움을 직접 부탁했구나!"],
+    [0,"끈기","조립 중 손을 멈추고 긴장하는 모습을 보였어요",true,"천천히 해도 괜찮아. 한 부분씩 해보자."],
+    [0,"끈기","어려워도 자리를 지키며 활동을 이어갈 기회를 기다렸어요",true,"준비되면 한 부분부터 다시 해볼까?"],
+    [1,"탐색","안내를 받은 뒤에도 자신의 방법으로 조립했어요",true,"네 방법도 좋고, 다른 방법도 한번 시험해 볼까?"],
+    [1,"탐색","선생님이 알려준 새로운 방법을 시도했어요",false,"새로운 방법도 해봤구나!"],
+    [3,"표현","다른 아이의 조립 속도를 보며 답답하다고 말했어요",true,"속도가 달라도 괜찮아. 네가 해낸 부분을 보자."],
+    [4,"끈기","조립에 성공한 뒤 안도하는 모습을 보였어요",true,"한 단계씩 해냈구나. 천천히 해도 괜찮아."],
+    [4,"표현","자신이 만든 작품을 설명했어요",false,"네가 만든 부분을 이야기해줘서 고마워."],
+    [5,"표현","이전과 달리 부모님과 헤어질 때 울지 않고 참여했어요",true,"오늘 교실에 들어가는 과정이 어땠는지 함께 이야기해 보자."]
+  ];
+  const V100_SCENES=["조립이 어려울 때","새로운 방법을 시도할 때","설명을 듣거나 조립할 때","친구와 함께할 때","완성하거나 성공했을 때","수업을 시작하거나 마칠 때"];
+  const V100_GROUPS=[[["끈기",0],["끈기",1]],[["탐색",0],["탐색",1],["탐색",2],["판단",2]],[["집중",0],["집중",1],["집중",2],["판단",0],["판단",1],["질서",0]],[["배려",0],["배려",1],["배려",2]],[["끈기",2]],[["질서",1],["질서",2]]];
+  const V100_BASE=GROWTH_PROGRAM_CONFIG.block;
+  V100_BASE.areas.push("표현"); V100_BASE.behaviors["표현"]=[];
+  const V100_OPTIONS=V100_GROUPS.map(g=>g.map(([a,i])=>({area:a,label:V100_BASE.behaviors[a][i].label})));
+  V100_EXTRA.forEach(([scene,area,label,process,guide])=>{
+    V100_BASE.behaviors[area].push({label,description:label,missions:[guide],expansions:[[]]});
+    V100_OPTIONS[scene].push({area,label});
+  });
+  V100_BASE.behaviors["집중"].push({label:V100_NONE,description:V100_NONE,missions:[],expansions:[]});
+  const v100Process=behavior=>behavior===V100_NONE||V100_EXTRA.some(x=>x[2]===behavior&&x[3]);
+  function v100Block(){return /블[럭록](동화|과학)/.test(String(activeClass?.program||"").replace(/\s/g,""));}
+  function v100Render(st){
+    const wrap=$("v100SceneWrap"), old=$("growthAreaSelect"), scene=$("v100Scene"), behavior=$("behavior");
+    if(!wrap||!old||!scene||!behavior)return;
+    const block=v100Block(); wrap.hidden=!block; old.hidden=block;
+    $("v100AreaLabel").hidden=block;
+    if(!block)return;
+    scene.innerHTML=""; scene.add(new Option("관찰 상황을 선택해 주세요",""));
+    V100_SCENES.forEach((x,i)=>scene.add(new Option(x,String(i))));
+    scene.add(new Option("특별히 관찰된 모습 없음","none"));
+    const idx=V100_OPTIONS.findIndex(g=>g.some(x=>x.label===st.behavior));
+    if(st.behavior===V100_NONE)scene.value="none";
+    else if(idx>=0)scene.value=String(idx);
+    else if(st.behavior){scene.add(new Option("기존 기록","legacy"));scene.value="legacy";}
+    v100Fill(st.behavior);
+  }
+  function v100Fill(preferred){
+    const scene=$("v100Scene").value, b=$("behavior"); b.innerHTML="";
+    if(scene==="none"){b.add(new Option(V100_NONE,V100_NONE));}
+    else if(scene==="legacy"&&preferred){b.add(new Option(preferred,preferred));}
+    else {b.add(new Option("실제로 관찰한 행동을 선택해 주세요",""));if(scene!=="")V100_OPTIONS[Number(scene)].forEach(x=>b.add(new Option(x.label,x.label)));}
+    if(preferred&&[...b.options].some(o=>o.value===preferred))b.value=preferred;
+  }
+  window.v100ChangeScene=function(){v100Fill("");window.updateMissions();};
+  function v100SyncArea(behavior){
+    if(!v100Block())return;
+    const item=findBehaviorConfig(activeClass.program,behavior);
+    if(item){selectedGrowthArea=item.area;$("growthAreaSelect").value=item.area;}
+  }
   function growthProgramConfig(program){
     return GROWTH_PROGRAM_CONFIG[growthProgramKey(program)] || GROWTH_PROGRAM_CONFIG.block;
   }
@@ -3455,7 +3511,7 @@
 
     const area=canonicalGrowthArea(data.area,data.behavior);
     if($("parentTrialGrowthArea")){
-      $("parentTrialGrowthArea").textContent=`${parentGrowthIcon(area)} ${area}`;
+      $("parentTrialGrowthArea").textContent=`${v100Process(data.behavior)?"🌱 성장 과정":`${parentGrowthIcon(area)} ${area}`}`;
       $("parentTrialGrowthArea").classList.add("growth-area-badge");
     }
     if($("parentTrialBehaviorText"))$("parentTrialBehaviorText").textContent=data.behavior||"";
@@ -3894,7 +3950,7 @@
       markParentRecordViewedForPwa();
       if($("parentGrowthArea")){
         const canonicalArea=canonicalGrowthArea(record.area,record.behavior);
-        $("parentGrowthArea").textContent=`${parentGrowthIcon(canonicalArea)} ${canonicalArea}`;
+        $("parentGrowthArea").textContent=`${v100Process(record.behavior)?"🌱 성장 과정":`${parentGrowthIcon(canonicalArea)} ${canonicalArea}`}`;
         $("parentGrowthArea").classList.add("growth-area-badge");
       }
       if($("parentBehaviorText")) $("parentBehaviorText").textContent=record.behavior || "";
@@ -4644,7 +4700,7 @@
 
       if(rec){
         const canonicalArea=canonicalGrowthArea(rec.area,rec.behavior);
-        row.innerHTML=`<b>${escape(lessonDate)} · ${parentGrowthIcon(canonicalArea)} ${escape(canonicalArea)}</b>
+        row.innerHTML=`<b>${escape(lessonDate)} · ${v100Process(rec.behavior)?"🌱 성장 과정":`${parentGrowthIcon(canonicalArea)} ${escape(canonicalArea)}`}</b>
           <div style="margin-top:4px">${escape(rec.behavior||"")}</div>
           <div class="muted" style="margin-top:4px">${escape(v74Decode(rec.observation_text).text)}</div>`;
       }else{
@@ -4840,6 +4896,7 @@
     if(error) throw error;
     const counts=Object.fromEntries(GROWTH_AREA_ORDER.map(a=>[a,0]));
     (data||[]).forEach(r=>{
+      if(v100Process(r.behavior))return;
       const area=canonicalGrowthArea(r.area,r.behavior);
       if(Object.prototype.hasOwnProperty.call(counts,area))counts[area]++;
     });
@@ -5683,7 +5740,7 @@
     list.forEach(c=>{
       if(studentRecordState[c._teacherKey])return;
       const area=cfg.areas[0]||"";
-      const defaultBehavior=programBehaviorLabels(activeClass?.program,area)[0]||"";
+      const defaultBehavior=v100Block()?"":(programBehaviorLabels(activeClass?.program,area)[0]||"");
       studentRecordState[c._teacherKey]={
         childId:c.id,
         birthDate:c.birth_date||"",
@@ -5848,7 +5905,7 @@
         childId:c.id,
         birthDate:c.birth_date||"",
         growthArea:recordArea,
-        behavior:rec?.behavior||defaultBehavior,
+        behavior:rec?.behavior||(v100Block()?"":defaultBehavior),
         mission:0,
         missionText:rec?.mission||"",
         expansionQuestions:Array.isArray(rec?.expansion_questions)?rec.expansion_questions:[],
@@ -6743,9 +6800,10 @@
         behavior.add(new Option(`기존 기록 · ${st.behavior}`,st.behavior));
       }
       if(st.behavior) behavior.value=st.behavior;
-      if(!behavior.value && labels[0]) behavior.value=labels[0];
-      st.behavior=behavior.value;
+      if(!behavior.value && labels[0] && !v100Block()) behavior.value=labels[0];
+      if(!v100Block())st.behavior=behavior.value;
     }
+    v100Render(st);
 
     const mission=$("mission");
     if(mission){
@@ -6780,6 +6838,7 @@
   window.updateMissions=function(){
     const behavior=$("behavior"),mission=$("mission");
     if(!behavior||!mission)return;
+    v100SyncArea(behavior.value);
     const st=studentRecordState[currentTeacherStudent];
     if(st){
       st.growthArea=selectedGrowthArea;
@@ -6818,7 +6877,7 @@
       if(!loadingStudentRecord && typeof markCurrentStudentDirty==="function") markCurrentStudentDirty();
     }
 
-    box.innerHTML="<b>자동으로 따라갈 확장질문 5개</b><ol>"+
+    box.innerHTML=(v100Block()&&V100_EXTRA.some(x=>x[2]===behavior.value)?"<b>가정에서 함께해 주세요</b>":"<b>자동으로 따라갈 확장질문 5개</b>")+"<ol>"+
       (item.ex||[]).map(x=>`<li>${escape(x)}</li>`).join("")+
       "</ol>";
   };
@@ -6829,11 +6888,14 @@
     if(!st||!activeClass||!activeLessonDate) return notify("먼저 기록할 수업일을 선택해주세요.");
     if(st.absent) return notify("결석 처리된 아이는 성장기록을 저장하지 않습니다.");
     try{
-      const behavior=$("behavior")?.value||st.behavior;
+      const behavior=v100Block()?($("behavior")?.value||""):($("behavior")?.value||st.behavior);
+      if(v100Block()&&!behavior)return notify("관찰한 행동 또는 특별히 관찰된 모습 없음을 선택해주세요.");
+      v100SyncArea(behavior);
       const mi=Number($("mission")?.value||0);
       const items=teacherMissionItemsForState(selectedGrowthArea,behavior,st);
       const m=items[mi]||items[0]||{q:st.missionText||"",ex:st.expansionQuestions||[]};
-      const relationChoice=$("v87RelationSkill")?.value||"__unset__";
+      let relationChoice=$("v87RelationSkill")?.value||"__unset__";
+      if(v100Block()&&relationChoice==="__unset__")relationChoice="none";
       if(relationChoice==="__unset__") return notify("관계 성장 관찰에서 5가지 힘 또는 ‘없음’ 중 하나를 선택해주세요.");
       const autoRelationAge=v87TeacherAge(st);
       let relationMeta;
