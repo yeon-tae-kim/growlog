@@ -2785,9 +2785,11 @@
     q('.prod-admin-preview[data-kind="parent"]',$("parent"))?.remove();
 
     const children = await getParentChildren();
+    $("parentSelfRecovery")?.remove();
     if (!children.length){
       activeChild=null;
       renderParentEmpty("연결된 아이가 없습니다.");
+      showParentRecoveryForm();
       return;
     }
     activeChild = children[0];
@@ -2897,6 +2899,38 @@
     q("select",box).onchange=e=>onChange(e.target.value);
   }
 
+  function showParentRecoveryForm(){
+    if(profile?.role!=="parent" || !session?.user)return;
+    const course=$("parentCourseCard");if(!course)return;
+    $("parentSelfRecovery")?.remove();
+    const panel=document.createElement("div");panel.id="parentSelfRecovery";
+    panel.style.cssText="padding:16px;border:1px solid #d9e8df;border-radius:12px;margin-top:12px;display:grid;gap:8px";
+    panel.innerHTML=`<h3>우리 아이 연결하기</h3><p>다시 회원가입하지 않아도 됩니다. 기존 가입 정보 또는 수업 QR로 연결을 마무리해주세요.</p>
+      <label for="selfRecName">아이 이름</label><input id="selfRecName" autocomplete="off" style="width:100%">
+      <label for="selfRecBirth">생년월일</label><input id="selfRecBirth" type="date" style="width:100%">
+      <label for="selfRecCode">수업 가입코드 또는 QR 주소</label><input id="selfRecCode" autocomplete="off" style="width:100%" placeholder="담당 강사가 안내한 QR 주소 또는 코드">
+      <button type="button" class="btn" id="selfRecSave">우리 아이 연결하기</button><p id="selfRecStatus" role="status"></p>`;
+    course.appendChild(panel);
+    const email=String(session.user.email||"").toLowerCase(), local=readPendingParentRegistration(), remote=session.user.user_metadata?.growlog_pending_registration;
+    const pending=local && String(local.email||"").toLowerCase()===email?local:remote;
+    if(pending && String(pending.email||"").toLowerCase()===email){$("selfRecName").value=pending.child||"";$("selfRecBirth").value=pending.birth||"";}
+    $("selfRecCode").value=joinCodeFromUrl() || (pending && String(pending.email||"").toLowerCase()===email?pending.joinCode||"":"");
+    $("selfRecSave").onclick=async()=>{
+      const child=$("selfRecName").value.trim(),birth=$("selfRecBirth").value;let joinCode=$("selfRecCode").value.trim();
+      if(/^https?:\/\//i.test(joinCode)){try{const u=new URL(joinCode);if(u.origin!==location.origin)throw Error();joinCode=String(u.searchParams.get("join")||"").trim();}catch(_){joinCode="";}}
+      if(!child||!birth||!joinCode)return notify("아이 이름, 생년월일, 수업 가입코드를 확인해주세요.");
+      const btn=$("selfRecSave"),status=$("selfRecStatus");btn.disabled=true;status.textContent="연결 확인 중...";
+      try{
+        const fresh={guardian:profile.name||session.user.user_metadata?.guardian_name||"",phone:profile.phone||session.user.user_metadata?.phone||"",email,child,birth,joinCode,joinType:await isTrialJoinCode(joinCode)?"trial":"class"};
+        savePendingParentRegistration(fresh);
+        const {data,error}=await db.auth.updateUser({data:{growlog_pending_registration:fresh}});if(error)throw error;
+        if(data?.user)session.user=data.user;
+        if(!await finishPendingParentRegistration())throw new Error("가입 정보 연결을 확인하지 못했습니다.");
+        await loadParentDashboard();notify("아이 연결이 완료되었습니다.");
+      }catch(e){status.textContent="연결 실패: "+(e?.message||e)+". 담당 강사에게 문의해주세요.";btn.disabled=false;}
+    };
+  }
+
   function renderParentEmpty(text){
     clearParentLessonVideos();
     $("parentTrialExperience")?.classList.add("hide");
@@ -2911,7 +2945,7 @@
 
     const heroTitle=$("parentHeroTitle");
     if(heroTitle) heroTitle.textContent=text;
-    if($("parentHeroText")) $("parentHeroText").textContent="아이 연결을 확인하지 못했습니다. 기존 계정을 유지하고 담당 강사 또는 관리자에게 연결을 요청해주세요. 다시 회원가입하지 않아도 됩니다.";
+    if($("parentHeroText")) $("parentHeroText").textContent="아이 연결을 확인하지 못했습니다. 아래에서 기존 가입 정보 또는 수업 QR로 연결을 마무리해주세요. 다시 회원가입하지 않아도 됩니다.";
 
     $("parentTodayContent")?.classList.add("hide");
     $("parentAbsentNotice")?.classList.add("hide");
@@ -8891,7 +8925,7 @@
     const dlg=document.createElement("dialog");dlg.id="growlogRecoveryDialog";
     dlg.style.cssText="width:min(560px,94vw);max-height:85vh;overflow:auto;border:1px solid #ddd;border-radius:16px;padding:20px;color:#222;background:#fff;";
     dlg.innerHTML=`<h2>학부모·아이 연결 복구</h2><p class="muted" id="recAccount"></p><p id="recStatus" role="status">계정 및 연결 확인 중...</p>
-      <label>센터</label><select id="recCenter" style="width:100%"></select>
+      <p id="recPendingInfo" class="muted" role="status"></p><label>센터</label><select id="recCenter" style="width:100%"></select>
       <label>수업반</label><select id="recClass" style="width:100%"></select>
       <label>아이 이름 검색 (정확한 이름)</label><input id="recSearch" style="width:100%" autocomplete="off" placeholder="아이 이름">
       <label>생년월일 (필수)</label><input id="recBirth" type="date" style="width:100%">
@@ -8904,7 +8938,7 @@
     document.body.appendChild(dlg);dlg.showModal();
     $("recClose").onclick=()=>dlg.close();dlg.addEventListener("close",()=>dlg.remove(),{once:true});
     const status=$("recStatus"),save=$("recSave"),center=$("recCenter"),cls=$("recClass"),child=$("recChild");
-    let target=null, classes=[], searched=null, found=[];
+    let target=null, classes=[], searched=null, found=[], pendingInfo=null;
     const invalidate=()=>{searched=null;found=[];child.replaceChildren(new Option("먼저 검색해주세요",""));$("recNew").checked=false;};
     $("recSearch").oninput=invalidate;$("recBirth").onchange=invalidate;
     const fillClasses=()=>{cls.replaceChildren(new Option("수업반 선택",""));classes.filter(c=>String(c.centers?.id)===center.value).forEach(c=>cls.add(new Option(`${c.term||""} · ${c.program||""} · ${classScheduleForAdmin(c)} · ${c.status||""}`,c.id)));};
@@ -8917,6 +8951,18 @@
       classes=await fetchAllAdminRows((a,b)=>db.from("classes").select("id,term,program,weekday,class_time,status,centers(id,name)").order("id").range(a,b));
       classes=classes.filter(c=>c.centers?.id && c.status!=="종료");
       center.replaceChildren(new Option("센터 선택",""));[...new Map(classes.map(c=>[c.centers.id,c.centers.name])).entries()].sort((a,b)=>String(a[1]).localeCompare(String(b[1]),"ko")).forEach(([id,name])=>center.add(new Option(name,id)));fillClasses();save.disabled=false;
+      try{
+        const {data:pending,error:pe}=await db.rpc("admin_recovery_pending_info",{p_parent_id:target.id});if(pe)throw pe;
+        pendingInfo=pending;
+        const info=$("recPendingInfo");
+        if(pending?.available){
+          $("recSearch").value=pending.child||"";$("recBirth").value=pending.birth||"";
+          const matches=classes.filter(c=>(pending.class_ids||[]).includes(c.id));
+          if(matches.length===1){center.value=matches[0].centers.id;fillClasses();cls.value=matches[0].id;}
+          info.textContent="가입 당시 저장 정보 불러옴 · "+(pending.join_type==="trial"?"공용 특강 QR: 정규반 자동 선택 없음":matches.length===1?"센터·수업반 자동 선택 완료": "수업반을 특정할 수 없어 직접 확인 필요")+" · 실제 보호자와 반을 확인해주세요.";
+        }else info.textContent="서버에 남은 가입 정보가 없습니다. 기존 가입 기기에서 로그인하거나 학부모 직접 복구를 안내해주세요.";
+      }catch(e){$("recPendingInfo").textContent="가입 정보 조회 실패 (V102 SQL 확인): "+(e?.message||e);}
+
     }catch(e){status.textContent="조회 실패: "+(e?.message||e)+" (V101 복구 SQL 적용 여부를 확인해주세요.)";return;}
     $("recFind").onclick=async()=>{
       const name=$("recSearch").value.trim(),birth=$("recBirth").value;
@@ -8929,6 +8975,11 @@
         status.textContent=found.length?`${found.length}명 발견. 수강반과 아이 ID를 확인하고 선택하세요.`:"기존 아이가 없습니다. 신규 등록이 필요한 경우에만 체크하세요.";
       }catch(e){status.textContent="아이 검색 실패: "+(e?.message||e);}
     };
+    if(pendingInfo?.available && $("recSearch").value && $("recBirth").value){
+      await $("recFind").onclick();
+      if(found.length===1)child.value=String(found[0].id);
+      // 신규 아이 생성은 관리자가 명시적으로 확인해야 합니다.
+    }
     save.onclick=async()=>{
       const newChild=$("recNew").checked;
       if(!target||!cls.value||!searched||searched.name!==$("recSearch").value.trim()||searched.birth!==$("recBirth").value||!$("recConfirm").checked)return notify("반, 아이 검색 결과, 보호자 확인을 모두 확인해주세요.");
