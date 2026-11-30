@@ -9379,6 +9379,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="stat"><b id="adminParentLogin30dParents">0</b><span>최근 30일 접속</span></div>
 <div class="stat"><b id="adminParentLoginTotalCount">0</b><span>11.10 이후 로그인</span></div>
 </div>
+<div style="margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><label><input type="checkbox" id="adminMissingOnly" onchange="filterAdminParentLoginStats(document.getElementById('adminParentLoginSearch').value)"> 아이·센터 미표시 계정만 보기 (<b id="adminMissingCount">0</b>개)</label><span class="muted">특강 공용 QR 가입자는 센터가 없을 수 있으니 연결 확인 후 복구하세요.</span></div>
 <table id="adminParentLoginTable">
 <thead>
 <tr>
@@ -9388,11 +9389,11 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <th>센터</th>
 <th>최근 30일 접속</th>
 <th>11.10 이후 로그인</th>
-<th>최근 로그인</th>
+<th>최근 로그인</th><th>연결 관리</th>
 </tr>
 </thead>
 <tbody id="adminParentLoginBody">
-<tr class="admin-empty-row"><td colspan="7">로그인 현황을 불러오는 중입니다.</td></tr>
+<tr class="admin-empty-row"><td colspan="8">로그인 현황을 불러오는 중입니다.</td></tr>
 </tbody>
 </table>
 </div>
@@ -11499,7 +11500,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=100"></script>
+<script src="./app.js?v=101"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>

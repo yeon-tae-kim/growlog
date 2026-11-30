@@ -2009,7 +2009,8 @@
       const { data, error } = await db.auth.signInWithPassword({ email, password });
       if (error) throw error;
       session = data.session;
-      await finishPendingParentRegistration();
+      let registrationWarning="";
+      try{await finishPendingParentRegistration();}catch(e){registrationWarning=e?.message||"아이·수업 연결 실패";console.warn("registration recovery:",registrationWarning);}
 
       // 로그인 인증 성공 직후 기록합니다.
       // RPC 내부에서 parent 계정인지 확인하므로 관리자/강사 로그인은 집계되지 않습니다.
@@ -2023,7 +2024,7 @@
 
       await routeAuthenticated();
       await maybePromptRecoveryPasswordChange();
-      notify("로그인했습니다.");
+      notify(registrationWarning?"로그인 완료 · 아이 연결 확인 필요: "+registrationWarning:"로그인했습니다.");
     }catch(e){
       notify(friendlyAuthError(e,"login"));
     }
@@ -2046,14 +2047,33 @@
     try{ localStorage.removeItem(PENDING_PARENT_KEY); }catch(_){}
   }
 
+  let parentRegistrationInFlight=null;
   async function finishPendingParentRegistration(){
+    if(parentRegistrationInFlight)return parentRegistrationInFlight;
+    parentRegistrationInFlight=finishPendingParentRegistrationCore();
+    try{return await parentRegistrationInFlight;}finally{parentRegistrationInFlight=null;}
+  }
+  async function verifyPendingParentRegistration(pending,trialSignup){
+    const children=await getParentChildren();
+    const child=children.find(c=>String(c.name||"").trim()===String(pending.child||"").trim() && String(c.birth_date||"").slice(0,10)===String(pending.birth||"").slice(0,10));
+    if(!child)return false;
+    if(trialSignup)return true; // 공용 특강 QR은 반 등록을 요구하지 않음
+    const {data,error}=await db.from("enrollments").select("child_id,active,classes(join_code)").eq("child_id",child.id).eq("active",true);
+    if(error)throw error;
+    return (data||[]).some(e=>String(e.classes?.join_code||"").trim().toLowerCase()===String(pending.joinCode||"").trim().toLowerCase());
+  }
+  async function finishPendingParentRegistrationCore(){
     if(!session?.user) return false;
-    const pending=readPendingParentRegistration();
-    if(!pending) return false;
+    const local=readPendingParentRegistration();
+    const remote=session.user.user_metadata?.growlog_pending_registration;
+    const pending=(local && String(local.email||"").toLowerCase()===String(session.user.email||"").toLowerCase())?local:remote;
+    if(!pending || !pending.child || !pending.birth || !pending.joinCode) return false;
     if((session.user.email||"").toLowerCase() !== String(pending.email||"").toLowerCase()) return false;
 
     const trialSignup=pending.joinType==="trial" || await isTrialJoinCode(pending.joinCode);
-    const registration=trialSignup
+    let alreadyLinked=false;
+    try{alreadyLinked=await verifyPendingParentRegistration(pending,trialSignup);}catch(e){console.warn("registration precheck:",e?.message||e);}
+    const registration=alreadyLinked?{error:null}:trialSignup
       ? await db.rpc("register_parent_child_trial",{
           p_guardian_name:pending.guardian,
           p_child_name:pending.child,
@@ -2067,6 +2087,7 @@
           p_join_code:pending.joinCode
         });
     if(registration.error) throw registration.error;
+    if(!await verifyPendingParentRegistration(pending,trialSignup))throw new Error("아이·수업 연결을 확인하지 못했습니다. 기존 계정으로 다시 로그인하거나 관리자에게 문의해주세요.");
     if(trialSignup){
       setPendingTrialEntry();
       parentMainView="trial";
@@ -2078,12 +2099,19 @@
       if(phoneError) throw phoneError;
     }
 
-    clearPendingParentRegistration();
+    if(session.user.user_metadata?.growlog_pending_registration){
+      const {error:cleanupError}=await db.auth.updateUser({data:{growlog_pending_registration:null}});
+      if(cleanupError)console.warn("pending registration cleanup:",cleanupError.message);
+    }
+    const saved=readPendingParentRegistration();
+    if(saved && String(saved.email||"").toLowerCase()===String(pending.email||"").toLowerCase())clearPendingParentRegistration();
     return true;
   }
 
+  let parentSignupBusy=false;
   window.completeDemoSignup = async function(){
-    if (!db) return;
+    if (!db || parentSignupBusy) return;
+    parentSignupBusy=true;
     try{
       const guardian = ($("guardianName")?.value || "").trim();
       const phone = ($("guardianPhone")?.value || "").trim();
@@ -2118,7 +2146,7 @@
       const { data, error } = await db.auth.signUp({
         email,
         password,
-        options:{ data:{ guardian_name:guardian, phone } }
+        options:{ data:{ guardian_name:guardian, phone, growlog_pending_registration:pending } }
       });
 
       if(error){
@@ -2142,14 +2170,14 @@
         return;
       }
 
-      await finishPendingParentRegistration();
+      if(!await finishPendingParentRegistration())throw new Error("가입 정보가 누락되었습니다. 기존 계정으로 로그인 후 관리자에게 연결을 요청해주세요.");
       profile = await getProfile(session.user.id);
       $("signupMessage")?.classList.add("show");
       await routeAuthenticated();
       notify("회원가입이 완료되었습니다.");
     }catch(e){
       notify(friendlyAuthError(e,"signup"));
-    }
+    }finally{parentSignupBusy=false;}
   };
 
   function accountRoleLabel(role){
@@ -2883,7 +2911,7 @@
 
     const heroTitle=$("parentHeroTitle");
     if(heroTitle) heroTitle.textContent=text;
-    if($("parentHeroText")) $("parentHeroText").textContent="아이가 연결되면 수강기록과 성장기록이 이곳에 표시됩니다.";
+    if($("parentHeroText")) $("parentHeroText").textContent="아이 연결을 확인하지 못했습니다. 기존 계정을 유지하고 담당 강사 또는 관리자에게 연결을 요청해주세요. 다시 회원가입하지 않아도 됩니다.";
 
     $("parentTodayContent")?.classList.add("hide");
     $("parentAbsentNotice")?.classList.add("hide");
@@ -8856,6 +8884,67 @@
     }
   };
 
+  async function openAdminRecovery(account){
+    if(profile?.role!=="admin")return;
+    if(!account.id&&!account.email)return notify("계정 식별 정보가 없습니다.");
+    const old=$("growlogRecoveryDialog");if(old)old.remove();
+    const dlg=document.createElement("dialog");dlg.id="growlogRecoveryDialog";
+    dlg.style.cssText="width:min(560px,94vw);max-height:85vh;overflow:auto;border:1px solid #ddd;border-radius:16px;padding:20px;color:#222;background:#fff;";
+    dlg.innerHTML=`<h2>학부모·아이 연결 복구</h2><p class="muted" id="recAccount"></p><p id="recStatus" role="status">계정 및 연결 확인 중...</p>
+      <label>센터</label><select id="recCenter" style="width:100%"></select>
+      <label>수업반</label><select id="recClass" style="width:100%"></select>
+      <label>아이 이름 검색 (정확한 이름)</label><input id="recSearch" style="width:100%" autocomplete="off" placeholder="아이 이름">
+      <label>생년월일 (필수)</label><input id="recBirth" type="date" style="width:100%">
+      <button type="button" class="btn ghost small" id="recFind">기존 아이 검색</button>
+      <label>기존 아이 선택</label><select id="recChild" style="width:100%"><option value="">먼저 검색해주세요</option></select>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="recNew">기존 아이가 없음을 확인했고 새 아이를 등록합니다.</label>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="recConfirm">보호자 본인 및 수강반을 확인했습니다.</label>
+      <p class="muted">기존 성장기록은 삭제하거나 다른 아이로 이동하지 않습니다. 이미 다른 보호자가 연결된 아이도 본인 확인 후 추가 연결할 수 있습니다.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" id="recClose">닫기</button><button type="button" class="btn" id="recSave" disabled>연결 저장</button></div>`;
+    document.body.appendChild(dlg);dlg.showModal();
+    $("recClose").onclick=()=>dlg.close();dlg.addEventListener("close",()=>dlg.remove(),{once:true});
+    const status=$("recStatus"),save=$("recSave"),center=$("recCenter"),cls=$("recClass"),child=$("recChild");
+    let target=null, classes=[], searched=null, found=[];
+    const invalidate=()=>{searched=null;found=[];child.replaceChildren(new Option("먼저 검색해주세요",""));$("recNew").checked=false;};
+    $("recSearch").oninput=invalidate;$("recBirth").onchange=invalidate;
+    const fillClasses=()=>{cls.replaceChildren(new Option("수업반 선택",""));classes.filter(c=>String(c.centers?.id)===center.value).forEach(c=>cls.add(new Option(`${c.term||""} · ${c.program||""} · ${classScheduleForAdmin(c)} · ${c.status||""}`,c.id)));};
+    center.onchange=fillClasses;
+    try{
+      const {data,error}=await db.rpc("admin_recovery_parent_lookup",{p_parent_id:account.id||null,p_email:account.email||null});if(error)throw error;
+      target=data;if(!target?.id)throw new Error("학부모 계정을 확인하지 못했습니다.");
+      $("recAccount").textContent=`${target.name||""} · ${target.email||""} · ${target.phone||""}`;
+      status.textContent=`현재 연결 아이 ${target.child_count||0}명 · 정규/특강 수강 연결 ${target.enrollment_count||0}건. 실제 보호자 및 반 확인 후 복구하세요.`;
+      classes=await fetchAllAdminRows((a,b)=>db.from("classes").select("id,term,program,weekday,class_time,status,centers(id,name)").order("id").range(a,b));
+      classes=classes.filter(c=>c.centers?.id && c.status!=="종료");
+      center.replaceChildren(new Option("센터 선택",""));[...new Map(classes.map(c=>[c.centers.id,c.centers.name])).entries()].sort((a,b)=>String(a[1]).localeCompare(String(b[1]),"ko")).forEach(([id,name])=>center.add(new Option(name,id)));fillClasses();save.disabled=false;
+    }catch(e){status.textContent="조회 실패: "+(e?.message||e)+" (V101 복구 SQL 적용 여부를 확인해주세요.)";return;}
+    $("recFind").onclick=async()=>{
+      const name=$("recSearch").value.trim(),birth=$("recBirth").value;
+      if(!name||!birth)return notify("아이 이름과 생년월일을 입력해주세요.");
+      invalidate();try{
+        const {data,error}=await db.rpc("admin_recovery_find_children",{p_name:name,p_birth:birth});if(error)throw error;
+        if(name!==$("recSearch").value.trim()||birth!==$("recBirth").value)return;
+        found=data||[];searched={name,birth};child.replaceChildren(new Option(found.length?"아이 선택":"일치하는 기존 아이 없음",""));
+        found.forEach(c=>child.add(new Option(`${c.name} · ${c.birth_date} · ${c.class_labels||"수강반 없음"} · ID ${String(c.id).slice(-8)}`,c.id)));
+        status.textContent=found.length?`${found.length}명 발견. 수강반과 아이 ID를 확인하고 선택하세요.`:"기존 아이가 없습니다. 신규 등록이 필요한 경우에만 체크하세요.";
+      }catch(e){status.textContent="아이 검색 실패: "+(e?.message||e);}
+    };
+    save.onclick=async()=>{
+      const newChild=$("recNew").checked;
+      if(!target||!cls.value||!searched||searched.name!==$("recSearch").value.trim()||searched.birth!==$("recBirth").value||!$("recConfirm").checked)return notify("반, 아이 검색 결과, 보호자 확인을 모두 확인해주세요.");
+      if(newChild?found.length>0:!found.some(x=>String(x.id)===child.value))return notify("기존 아이가 있으면 기존 아이를 선택해주세요.");
+      const selectedClass=classes.find(c=>String(c.id)===cls.value);
+      if(!confirm(`${target.name} · ${target.email}\n${searched.name} · ${searched.birth}\n${selectedClass?.centers?.name} · ${classLabelForAdmin(selectedClass)} · ${classScheduleForAdmin(selectedClass)}\n연결을 저장할까요?`))return;
+      save.disabled=true;status.textContent="연결 저장 및 검증 중...";
+      try{
+        const {data,error}=await db.rpc("admin_recovery_link_parent",{p_parent_id:target.id,p_child_id:newChild?null:child.value,p_class_id:cls.value,p_name:searched.name,p_birth:searched.birth});if(error)throw error;
+        if(!data?.verified)throw new Error("저장 검증에 실패했습니다.");
+        notify("학부모·아이·수업 연결 저장 및 검증 완료");dlg.close();
+        if($("loginstats")?.classList.contains("on")||account.email)await renderAdminParentLoginStats();else await renderAdminMembers();
+      }catch(e){status.textContent="복구 실패: "+(e?.message||e);save.disabled=false;}
+    };
+  }
+
   let adminParentLoginRows=[];
 
   function formatAdminLoginDate(value){
@@ -8868,13 +8957,14 @@
     });
   }
 
+  const missingLoginRow=r=>!String(r.child_names||"").trim() || String(r.child_names).trim()==="-" || !String(r.center_names||"").trim() || String(r.center_names).trim()==="-";
   function renderAdminParentLoginStatsRows(rows=adminParentLoginRows){
     const body=$("adminParentLoginBody");
     if(!body)return;
 
     body.innerHTML="";
     if(!rows.length){
-      body.innerHTML='<tr class="admin-empty-row"><td colspan="7">조건에 맞는 학부모가 없습니다.</td></tr>';
+      body.innerHTML='<tr class="admin-empty-row"><td colspan="8">조건에 맞는 학부모가 없습니다.</td></tr>';
       return;
     }
 
@@ -8901,16 +8991,21 @@
             <b>${escape(formatAdminLoginDate(latest))}</b>
             <span>${row.last_tracked_login_at?"11.10 이후 횟수 집계 중":"Supabase 최근 로그인 기록"}</span>
           </div>
-        </td>`;
+        </td><td>${missingLoginRow(row)?'<button class="btn small ghost recovery-link" type="button">연결 확인·복구</button>':'<span class="muted">연결 표시</span>'}</td>`;
+      const recovery=q(".recovery-link",tr);
+      if(recovery)recovery.onclick=()=>openAdminRecovery({email:row.email,name:row.parent_name});
       body.appendChild(tr);
     });
   }
 
   window.filterAdminParentLoginStats=function(value){
     const q=String(value||"").trim().toLowerCase();
-    if(!q)return renderAdminParentLoginStatsRows(adminParentLoginRows);
+    const missing=adminParentLoginRows.filter(missingLoginRow);
+    if($("adminMissingCount"))$("adminMissingCount").textContent=String(missing.length);
+    const source=$("adminMissingOnly")?.checked?missing:adminParentLoginRows;
+    if(!q)return renderAdminParentLoginStatsRows(source);
     renderAdminParentLoginStatsRows(
-      adminParentLoginRows.filter(row=>[
+      source.filter(row=>[
         row.email,row.parent_name,row.phone,row.child_names,row.center_names
       ].filter(Boolean).join(" ").toLowerCase().includes(q))
     );
@@ -8943,7 +9038,7 @@
     }catch(e){
       console.warn("admin parent login stats:",e?.message||e);
       if(body){
-        body.innerHTML=`<tr class="admin-empty-row"><td colspan="7">로그인 현황을 불러오지 못했습니다. ${escape(e?.message||"")}</td></tr>`;
+        body.innerHTML=`<tr class="admin-empty-row"><td colspan="8">로그인 현황을 불러오지 못했습니다. ${escape(e?.message||"")}</td></tr>`;
       }
     }
   }
@@ -8951,20 +9046,16 @@
   window.refreshAdminParentLoginStats=renderAdminParentLoginStats;
 
   async function renderAdminMembers(){
-    const {data:profiles,error}=await db.from("profiles")
-      .select("id,role,name,phone,active")
-      .in("role",["parent","teacher"])
-      .order("name");
-    if(error)throw error;
+    const profiles=await fetchAllAdminRows((a,b)=>db.from("profiles").select("id,role,name,phone,active").in("role",["parent","teacher"]).order("id").range(a,b));
 
     const parents=(profiles||[]).filter(p=>p.role==="parent");
     const teachers=(profiles||[]).filter(p=>p.role==="teacher");
 
     const [childrenRes,guardianRes,enrRes,classRes,centerRes,teacherCenterRes]=await Promise.all([
-      db.from("children").select("id,name,birth_date,parent_id"),
-      db.from("child_guardians").select("child_id,guardian_id"),
-      db.from("enrollments").select("child_id,class_id,active,created_at,classes(id,term,program,weekday,class_time,status,start_date,end_date,centers(id,name))"),
-      db.from("classes").select("id,term,program,weekday,class_time,status,teacher_id,start_date,end_date,centers(id,name)").order("created_at",{ascending:false}),
+      fetchAllAdminRows((a,b)=>db.from("children").select("id,name,birth_date,parent_id").order("id").range(a,b)).then(data=>({data})),
+      fetchAllAdminRows((a,b)=>db.from("child_guardians").select("child_id,guardian_id").order("child_id").order("guardian_id").range(a,b)).then(data=>({data})),
+      fetchAllAdminRows((a,b)=>db.from("enrollments").select("child_id,class_id,active,created_at,classes(id,term,program,weekday,class_time,status,start_date,end_date,centers(id,name))").order("id").range(a,b)).then(data=>({data})),
+      fetchAllAdminRows((a,b)=>db.from("classes").select("id,term,program,weekday,class_time,status,teacher_id,start_date,end_date,centers(id,name)").order("id").range(a,b)).then(data=>({data})),
       db.from("centers").select("id,name").order("name"),
       db.from("teacher_centers").select("teacher_id,center_id,centers(id,name)")
     ]);
@@ -9144,6 +9235,7 @@
         <td><span class="badge ${p.active?"":"gray"}">${p.active?"활성":"비활성"}</span></td>
         <td><input class="switch" id="${switchId}" type="checkbox" ${p.active?"checked":""}><label for="${switchId}" class="toggle"></label></td>
         <td><div class="admin-member-actions">
+          ${!child||!c?'<button class="btn ghost small member-recover-btn" type="button">연결 확인·복구</button>':""}
           <button class="btn ghost small member-password-btn" type="button">비밀번호 초기화</button>
           <button class="btn danger small member-delete-btn" type="button">계정 삭제</button>
         </div></td>`;
@@ -9155,6 +9247,7 @@
         notify(next?"로그인을 허용했습니다.":"로그인을 비활성화했습니다.");
         await renderAdminMembers();
       };
+      const recover=q(".member-recover-btn",tr);if(recover)recover.onclick=()=>openAdminRecovery({id:p.id,name:p.name});
       q(".member-password-btn",tr).onclick=()=>notify("비밀번호를 잊은 경우 Supabase 관리자 화면에서 초기화하거나 계정 기능을 이용해주세요.");
       q(".member-delete-btn",tr).onclick=()=>deleteParentMember(p.id,p.name||"학부모");
       pb?.appendChild(tr);
@@ -10223,7 +10316,7 @@
 
       if(session){
         try{
-          await finishPendingParentRegistration();
+          try{await finishPendingParentRegistration();}catch(e){console.warn("registration recovery:",e?.message||e);notify("아이·수업 연결 확인이 필요합니다. 관리자에게 문의해주세요.");}
           await routeAuthenticated();
         }
         catch(e){ notify(e.message); showAuth(); }
