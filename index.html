@@ -8849,7 +8849,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="hero"><div><span class="badge">관리자</span><h1>Growlog 운영 대시보드</h1><p>회원 · 수업 · 비용 · 성장기록 · 학부모 문의 관리</p></div></div>
 <div class="grid three" style="margin-bottom:16px"><div class="stat"><b id="prodAdminTodayCount">0</b><span>오늘 수업</span></div><div class="stat"><b id="prodAdminTodayRate">0%</b><span>기록 완료율</span></div><div class="stat"><b id="prodAdminUnreadCount">0</b><span>미확인 문의</span></div></div>
 <div class="card">
-<div class="mobile-hint">메뉴를 좌우로 밀어서 더 볼 수 있어요.</div><div class="tabs"><button class="tabbtn on" data-tab="classes">센터 관리</button><button class="tabbtn" data-tab="adminphotos">전체 수업 사진</button><button class="tabbtn" data-tab="recordcheck">강사 기록 점검</button><button class="tabbtn" data-tab="monthly">월간 기록 현황</button><button class="tabbtn" data-tab="members">회원 관리</button><button class="tabbtn" data-tab="loginstats">로그인 현황</button><button class="tabbtn" data-tab="multi">수강생 관리</button><button class="tabbtn" data-tab="fees">추가 비용</button><button class="tabbtn" data-tab="surveys">설문 결과</button><button class="tabbtn" data-tab="versionarchive">버전 보관소</button><button class="tabbtn" data-tab="feedback">학부모 문의</button></div>
+<div class="mobile-hint">메뉴를 좌우로 밀어서 더 볼 수 있어요.</div><div class="tabs"><button class="tabbtn on" data-tab="classes">센터 관리</button><button class="tabbtn" data-tab="adminphotos">전체 수업 사진</button><button class="tabbtn" data-tab="recordcheck">강사 기록 점검</button><button class="tabbtn" data-tab="monthly">월간 기록 현황</button><button class="tabbtn" data-tab="members">회원 관리</button><button class="tabbtn" data-tab="loginstats">로그인 현황</button><button class="tabbtn" data-tab="recoverytest">연결 테스트</button><button class="tabbtn" data-tab="multi">수강생 관리</button><button class="tabbtn" data-tab="fees">추가 비용</button><button class="tabbtn" data-tab="surveys">설문 결과</button><button class="tabbtn" data-tab="versionarchive">버전 보관소</button><button class="tabbtn" data-tab="feedback">학부모 문의</button></div>
 
 <div class="panel" id="versionarchive">
   <div class="version-archive-head">
@@ -9350,6 +9350,23 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 </table>
 </div>
 </div>
+<div class="panel" id="recoverytest">
+<h2>회원가입·연결 테스트</h2><p class="muted">관리자 전용 · 실제 테스트 학부모 계정으로 V102 복구 화면과 DB 연결을 검증합니다.</p>
+<div class="admin-login-accuracy-note"><b>주의: 실제 연결된 Supabase DB 사용</b><span>별도 테스트 프로젝트 사용을 권장합니다. 운영 DB에서 실행하면 테스트 계정·센터·아이·수업이 실제 통계 및 연동에 표시될 수 있습니다. 실제 학부모나 수업은 절대 사용하지 마세요.</span></div>
+<div class="admin-member-section" style="display:grid;gap:12px">
+<h3>1. 테스트 반 준비</h3><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn" type="button" onclick="growlogCreateRecoveryTestClass()">테스트 센터·반 만들기</button><button class="btn ghost" type="button" onclick="growlogRefreshRecoveryTests()">반 목록 새로고침</button></div>
+<label for="recoveryTestClass">테스트 반 (강사 미지정)</label><select id="recoveryTestClass"><option value="">테스트 반 선택</option></select>
+<h3>2. 아이가 없는 테스트 계정 준비</h3><label for="recoveryTestEmail">본인이 수신할 수 있는 테스트 전용 이메일</label><input id="recoveryTestEmail" type="email" autocomplete="off" placeholder="본인아이디+growlog-test-01@gmail.com">
+<label for="recoveryTestPassword">테스트 비밀번호 (8자 이상)</label><input id="recoveryTestPassword" type="password" autocomplete="new-password">
+<label><input type="checkbox" id="recoveryTestConsent"> 실제 학부모가 아닌 테스트 계정이며, 테스트 데이터 생성을 확인합니다.</label>
+<button type="button" class="btn" onclick="growlogCreateRecoveryTestAccount()">미연결 테스트 계정 만들기</button><p class="muted">이메일 확인이 필요한 경우 확인 링크를 시크릿 창에서 연 뒤 진행하세요. 비밀번호는 저장하지 않습니다. 계정 생성 후 아이·수업은 아직 등록하지 않습니다.</p>
+<label for="recoveryTestChild">가상 아이 이름</label><input id="recoveryTestChild" autocomplete="off" placeholder="[테스트] 아이-고유번호"><label for="recoveryTestBirth">가상 생년월일</label><input type="date" id="recoveryTestBirth" value="2021-01-01">
+<button type="button" class="btn ghost" onclick="growlogVerifyRecoveryBefore()">미연결 상태 확인</button>
+<h3>3. 실제 학부모 화면에서 연결</h3><p>관리자 창을 유지한 채 시크릿 창(Ctrl+Shift+N)으로 접속하세요. 실제 학부모 로그인 후 우리 아이 연결하기를 사용합니다.</p><button class="btn ghost" type="button" onclick="growlogShowRecoveryTestInfo()">테스트 접속 정보 표시</button><textarea id="recoveryTestInstructions" readonly rows="8" placeholder="미연결 확인 후 접속 정보 표시를 누르세요." style="width:100%"></textarea>
+<h3>4. 실제 DB 연결 성공 확인</h3><button class="btn" type="button" onclick="growlogVerifyRecoveryAfter()">연결 성공 검증</button><p id="recoveryTestStatus" role="status" aria-live="polite" style="white-space:pre-wrap">테스트 반부터 준비하세요.</p><ul id="recoveryTestResults" aria-live="polite"></ul>
+<p class="muted">검증은 새 학부모 인증 세션과 관리자 DB를 모두 조회합니다. 화면 표시 및 강사 명단은 직접 확인해야 합니다. 페이지를 새로고침하면 사전 확인 상태가 초기화됩니다.</p>
+<h3>5. 테스트 데이터 정리</h3><p>회원 관리에서 정확한 테스트 이메일과 [테스트] 보호자 및 아이를 확인하고 테스트 계정만 삭제하세요. 센터 관리에서 생성한 테스트 반만 삭제하세요. 빈 테스트 센터는 필요 시 Supabase 관리자에서 확인 후 정리하세요. 실제 회원 및 반 삭제는 금지합니다.</p>
+</div></div>
 <div class="panel" id="loginstats">
 <div class="admin-login-page-head">
 <div>
@@ -9550,6 +9567,7 @@ document.querySelectorAll(".tabbtn").forEach(b=>b.onclick=()=>{
   if(b.dataset.tab==="monthly") renderAdminMonthlyTracking();
   if(b.dataset.tab==="feedback" && window.refreshAdminInquiries) window.refreshAdminInquiries();
   if(b.dataset.tab==="surveys" && window.refreshAdminTrialSurveys) window.refreshAdminTrialSurveys();
+  if(b.dataset.tab==="recoverytest" && window.growlogRefreshRecoveryTests) window.growlogRefreshRecoveryTests();
   if(b.dataset.tab==="loginstats" && window.refreshAdminParentLoginStats) window.refreshAdminParentLoginStats();
 });
 
@@ -11500,7 +11518,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=102"></script>
+<script src="./app.js?v=103"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>

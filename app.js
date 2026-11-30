@@ -8918,6 +8918,105 @@
     }
   };
 
+  // V103: real recovery test using a separate, non-persistent parent auth client.
+  // Never impersonate an existing parent or replace the administrator session.
+  let recoveryTestBusy=false;
+  let recoveryTestBaseline=null;
+  const testPrefix='[테스트]';
+  const testEmailOk=e=>/^(?:growlog-test[-+][^@]+|[^@+]+\+growlog-test(?:[-+][^@]+)?)@[^@\s]+$/i.test(e);
+  function testStatus(message){const el=$("recoveryTestStatus");if(el)el.textContent=message;}
+  function testResult(lines){const el=$("recoveryTestResults");if(!el)return;el.replaceChildren(...lines.map(line=>{const p=document.createElement('li');p.textContent=line;return p;}));}
+  async function testRun(fn){
+    if(profile?.role!=="admin"||!profile.active||recoveryTestBusy)return;
+    recoveryTestBusy=true;
+    const buttons=qa('#recoverytest button');buttons.forEach(b=>b.disabled=true);
+    try{await fn();}catch(e){testStatus('실패 또는 확인 필요: '+(e?.message||e));}finally{recoveryTestBusy=false;buttons.forEach(b=>b.disabled=false);}
+  }
+  function testCredentials(){
+    const email=$("recoveryTestEmail").value.trim().toLowerCase(),password=$("recoveryTestPassword").value;
+    if(!testEmailOk(email))throw Error('본인이 수신 가능한 테스트 전용 이메일을 입력하세요. 예: 본인아이디+growlog-test-01@gmail.com');
+    if(password.length<8)throw Error('테스트 계정 비밀번호는 8자 이상이어야 합니다.');
+    return {email,password};
+  }
+  function newTestClient(){return window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'growlog-recovery-test-'+crypto.randomUUID()}});}
+  async function withTestClient(fn){const client=newTestClient();try{return await fn(client);}finally{try{await client.auth.signOut({scope:'local'});}catch(_){}}}
+  async function listTestClasses(){
+    const rows=await fetchAllAdminRows((a,b)=>db.from('classes').select('id,term,program,weekday,class_time,status,join_code,teacher_id,centers(id,name,is_trial)').order('id').range(a,b));
+    return rows.filter(c=>c.centers?.name?.startsWith(testPrefix+' 가입복구-')&&!c.centers.is_trial&&!c.teacher_id&&c.status==='운영중'&&c.join_code);
+  }
+  async function selectedTestClass(){const id=$("recoveryTestClass").value;const c=(await listTestClasses()).find(x=>x.id===id);if(!c)throw Error('강사 미지정 테스트 전용 반을 먼저 선택하세요.');return c;}
+  async function refreshTestClasses(preferred){
+    const select=$("recoveryTestClass"),prev=preferred||select.value,rows=await listTestClasses();
+    select.replaceChildren(new Option('테스트 반 선택',''));rows.forEach(c=>select.add(new Option(c.centers.name+' · '+c.program,c.id)));if(rows.some(c=>c.id===prev))select.value=prev;
+  }
+  window.growlogRefreshRecoveryTests=()=>testRun(async()=>{await refreshTestClasses();testStatus('테스트 전용 반 목록을 불러왔습니다.');});
+  window.growlogCreateRecoveryTestClass=()=>testRun(async()=>{
+    if(!confirm('현재 연결된 DB에 강사 미지정 테스트 센터와 수업반을 생성합니다. 운영 DB에서는 통계에 포함될 수 있습니다. 계속할까요?'))return;
+    const stamp=crypto.randomUUID().slice(0,8),name=testPrefix+' 가입복구-'+stamp;
+    const center=await getOrCreateCenter(name,false);
+    const start=todayISO(),endDate=new Date();endDate.setDate(endDate.getDate()+30);
+    const end=[endDate.getFullYear(),String(endDate.getMonth()+1).padStart(2,'0'),String(endDate.getDate()).padStart(2,'0')].join('-');
+    const {data,error}=await db.from('classes').insert({center_id:center.id,term:'테스트',program:'블럭동화',weekday:['일','월','화','수','목','금','토'][new Date().getDay()],class_time:'10:00:00',start_date:start,end_date:end,teacher_id:null,student_capacity:1,class_amount:0,status:'운영중'}).select('id,join_code').single();
+    if(error)throw error;
+    await refreshTestClasses(data.id);testStatus('테스트 반 생성 완료. 실제 반에 연결하지 마세요.');
+  });
+  window.growlogCreateRecoveryTestAccount=()=>testRun(async()=>{
+    const {email,password}=testCredentials();
+    if(!$("recoveryTestConsent").checked)throw Error('테스트 전용 이메일 및 데이터 생성 확인란을 체크하세요.');
+    const c=await selectedTestClass();
+    if(!confirm('아이 정보가 없는 테스트용 Auth 계정을 생성합니다. 이메일 확인이 필요한 경우 직접 확인해야 합니다.'))return;
+    const suffix=crypto.randomUUID().slice(0,8),guardian=testPrefix+' 보호자-'+suffix;
+    $("recoveryTestChild").value=testPrefix+' 아이-'+suffix;$("recoveryTestBirth").value='2021-01-01';
+    await withTestClient(async client=>{
+      const {data,error}=await client.auth.signUp({email,password,options:{data:{guardian_name:guardian}}});if(error)throw error;
+      if(!data?.user?.id||Array.isArray(data.user.identities)&&!data.user.identities.length)throw Error('이미 사용된 이메일이거나 새 계정 생성 여부를 확인할 수 없습니다. 다른 테스트 이메일을 사용하세요.');
+      testStatus(data.session?'테스트 계정 생성 요청 완료. 아래 미연결 확인을 실행하세요.':'계정 생성 요청 완료. 이메일 확인 링크는 별도 시크릿 창에서 열고, 미연결 확인을 실행하세요.');
+    });
+    recoveryTestBaseline=null;testResult(['계정 생성 요청 완료','선택된 테스트 반: '+c.centers.name,'다음 단계: 미연결 확인']);
+  });
+  async function inspectRecoveryTest(expectLinked){
+    const {email,password}=testCredentials(),c=await selectedTestClass();
+    const name=$("recoveryTestChild").value.trim(),birth=$("recoveryTestBirth").value;
+    if(!name.startsWith(testPrefix+' 아이-')||!birth)throw Error('테스트 전용 아이 이름과 생년월일을 입력하세요.');
+    if(expectLinked&&(!recoveryTestBaseline||recoveryTestBaseline.email!==email||recoveryTestBaseline.classId!==c.id||recoveryTestBaseline.name!==name||recoveryTestBaseline.birth!==birth))throw Error('같은 이메일·반·아이 정보로 먼저 미연결 확인을 완료해야 합니다.');
+    const {data:admin,error:ae}=await db.rpc('admin_recovery_parent_lookup',{p_parent_id:null,p_email:email});if(ae)throw ae;
+    if(!admin?.id||!String(admin.name||'').startsWith(testPrefix+' 보호자-'))throw Error('테스트 전용 학부모 프로필이 아닙니다. 일반 학부모는 테스트할 수 없습니다.');
+    await withTestClient(async client=>{
+      const {data:auth,error:err}=await client.auth.signInWithPassword({email,password});if(err)throw err;
+      if(auth.user?.id!==admin.id)throw Error('테스트 계정 식별 불일치');
+      const {data:p,error:pe}=await client.from('profiles').select('id,role,name,active').eq('id',admin.id).single();if(pe)throw pe;
+      if(p.role!=='parent'||!p.active||!String(p.name||'').startsWith(testPrefix+' 보호자-'))throw Error('활성 테스트 학부모만 확인할 수 있습니다.');
+      const {data:children,error:ce}=await client.rpc('parent_children');if(ce)throw ce;
+      const rows=children||[],matches=rows.filter(x=>String(x.name||'').trim()===name&&String(x.birth_date||'').slice(0,10)===birth);
+      if(!expectLinked){
+        if(rows.length||Number(admin.child_count)||Number(admin.enrollment_count))throw Error('이미 아이 또는 수업이 연결되어 있습니다. 새로운 테스트 계정을 사용하세요.');
+        const {data:existing,error:ee}=await db.rpc('admin_recovery_find_children',{p_name:name,p_birth:birth});if(ee)throw ee;if(existing?.length)throw Error('동일한 테스트 아이가 이미 존재합니다. 새 이름을 사용하세요.');
+        recoveryTestBaseline={email,classId:c.id,name,birth,parentId:admin.id};
+        testResult(['통과 · 학부모 계정 실제 로그인','통과 · 학부모 권한으로 조회한 아이 0명','통과 · 관리자 DB 확인: 아이 0명 / 수강 0건','통과 · 동일 아이 미존재']);testStatus('미연결 상태 확인 완료. 이제 시크릿 창에서 실제 학부모 화면으로 복구하세요.');return;
+      }
+      if(admin.id!==recoveryTestBaseline.parentId)throw Error('테스트 계정이 변경되었습니다.');
+      if(rows.length!==1||matches.length!==1)throw Error('학부모 권한으로 조회된 아이가 정확히 한 명이 아닙니다. 아이 '+rows.length+'명 / 일치 '+matches.length+'명');
+      const child=matches[0];
+      const {data:enroll,error:enErr}=await client.from('enrollments').select('child_id,class_id,active,classes(join_code)').eq('child_id',child.id).eq('active',true);if(enErr)throw enErr;
+      const links=(enroll||[]).filter(e=>e.class_id===c.id&&String(e.classes?.join_code||'').trim().toLowerCase()===String(c.join_code).trim().toLowerCase());
+      if(links.length!==1||(enroll||[]).length!==1)throw Error('정확한 테스트 수업반 연결이 한 건이 아닙니다.');
+      if(Number(admin.child_count)!==1||Number(admin.enrollment_count)!==1)throw Error('관리자 DB 집계가 아이 1명 / 수강 1건과 일치하지 않습니다.');
+      const {data:existing,error:ee}=await db.rpc('admin_recovery_find_children',{p_name:name,p_birth:birth});if(ee)throw ee;
+      if(existing?.length!==1||existing[0].id!==child.id)throw Error('관리자 아이 검색 결과가 일치하지 않거나 중복이 있습니다.');
+      testResult(['통과 · 새 학부모 세션 로그인','통과 · 아이 이름·생년월일 일치','통과 · 부모-아이 관계 확인','통과 · 테스트 수업반/가입코드 연결 1건','통과 · 관리자 DB 아이 1명 / 수강 1건','통과 · 동일 테스트 아이 중복 없음']);
+      testStatus('실제 DB 연결 검증 통과! 학부모 화면 및 강사 명단은 별도로 눈으로 확인하세요.');
+    });
+  }
+  window.growlogVerifyRecoveryBefore=()=>testRun(async()=>{recoveryTestBaseline=null;testResult([]);await inspectRecoveryTest(false);});
+  window.growlogVerifyRecoveryAfter=()=>testRun(async()=>{testResult([]);await inspectRecoveryTest(true);});
+  window.growlogShowRecoveryTestInfo=()=>testRun(async()=>{
+    const c=await selectedTestClass(),{email}=testCredentials();
+    if(!recoveryTestBaseline||recoveryTestBaseline.email!==email||recoveryTestBaseline.classId!==c.id)throw Error('미연결 확인을 먼저 실행하세요.');
+    const url=new URL(location.pathname,location.origin);url.searchParams.set('join',c.join_code);
+    $("recoveryTestInstructions").value='1. 시크릿 창(Ctrl+Shift+N)을 열고 '+new URL(location.pathname,location.origin).href+' 접속\n2. 기존 테스트 계정 로그인: '+email+'\n3. 우리 아이 연결하기에 입력:\n아이 이름: '+recoveryTestBaseline.name+'\n생년월일: '+recoveryTestBaseline.birth+'\n수업 가입코드: '+c.join_code+'\n수업 QR 주소: '+url.href+'\n4. 연결 후 관리자 창에서 연결 성공 검증을 실행하세요.';
+    testStatus('아래 안내를 복사하여 시크릿 창에서 실제 화면을 테스트하세요.');
+  });
+
   async function openAdminRecovery(account){
     if(profile?.role!=="admin")return;
     if(!account.id&&!account.email)return notify("계정 식별 정보가 없습니다.");
