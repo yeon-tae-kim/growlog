@@ -2919,10 +2919,12 @@
     const pending=local && String(local.email||"").toLowerCase()===email?local:remote;
     if(pending && String(pending.email||"").toLowerCase()===email){$("selfRecName").value=pending.child||"";$("selfRecBirth").value=pending.birth||"";}
     $("selfRecCode").value=(recoveryTestFrameMode?String(window.growlogTestFrameCode||""):"") || joinCodeFromUrl() || (pending && String(pending.email||"").toLowerCase()===email?pending.joinCode||"":"");
+    if(recoveryTestFrameMode&&window.growlogTestExpected){$("selfRecName").value=window.growlogTestExpected.child;$("selfRecBirth").value=window.growlogTestExpected.birth;}
     $("selfRecSave").onclick=async()=>{
       const child=$("selfRecName").value.trim(),birth=$("selfRecBirth").value;let joinCode=$("selfRecCode").value.trim();
       if(/^https?:\/\//i.test(joinCode)){try{const u=new URL(joinCode);if(u.origin!==location.origin)throw Error();joinCode=String(u.searchParams.get("join")||"").trim();}catch(_){joinCode="";}}
       if(!child||!birth||!joinCode)return notify("아이 이름, 생년월일, 수업 가입코드를 확인해주세요.");
+      if(recoveryTestFrameMode){const expected=window.growlogTestExpected;if(!expected||child!==expected.child||birth!==expected.birth||joinCode!==expected.code)return notify("안내된 테스트 아이 이름·생년월일·가입코드만 입력해주세요.");}
       const btn=$("selfRecSave"),status=$("selfRecStatus");btn.disabled=true;status.textContent="연결 확인 중...";
       try{
         const fresh={guardian:profile.name||session.user.user_metadata?.guardian_name||"",phone:profile.phone||session.user.user_metadata?.phone||"",email,child,birth,joinCode,joinType:await isTrialJoinCode(joinCode)?"trial":"class"};
@@ -8927,6 +8929,7 @@
   // Never impersonate an existing parent or replace the administrator session.
   let recoveryTestBusy=false;
   let recoveryTestBaseline=null;
+  let recoveryTestRun=null;
   const testPrefix='[테스트]';
   const testEmailOk=e=>/^(?:growlog-test[-+][^@]+|[^@+]+\+growlog-test(?:[-+][^@]+)?)@[^@\s]+$/i.test(e);
   function testStatus(message){const el=$("recoveryTestStatus");if(el)el.textContent=message;}
@@ -8949,30 +8952,28 @@
     const rows=await fetchAllAdminRows((a,b)=>db.from('classes').select('id,term,program,weekday,class_time,status,join_code,teacher_id,centers(id,name,is_trial)').order('id').range(a,b));
     return rows.filter(c=>c.centers?.name?.startsWith(testPrefix+' 가입복구-')&&!c.centers.is_trial&&!c.teacher_id&&c.status==='운영중'&&c.join_code);
   }
-  async function selectedTestClass(){const id=$("recoveryTestClass").value;const c=(await listTestClasses()).find(x=>x.id===id);if(!c)throw Error('강사 미지정 테스트 전용 반을 먼저 선택하세요.');return c;}
+  async function selectedTestClass(){
+    const id=recoveryTestRun?.class_id;
+    if(!id||$("recoveryTestClass").value!==id)throw Error('서버가 생성한 테스트 반이 없습니다.');
+    const {data:c,error}=await db.from('classes').select('id,term,program,weekday,class_time,status,join_code,teacher_id,centers(id,name,is_trial)').eq('id',id).single();
+    if(error)throw error;
+    if(!c||!c.centers?.name?.startsWith(testPrefix+' 가입복구-')||c.centers.is_trial||c.teacher_id||c.status!=='운영중'||!c.join_code||c.join_code!==recoveryTestRun.join_code)throw Error('테스트 반 식별 불일치');
+    return c;
+  }
   async function refreshTestClasses(preferred){
     const select=$("recoveryTestClass"),prev=preferred||select.value,rows=await listTestClasses();
     select.replaceChildren(new Option('테스트 반 선택',''));rows.forEach(c=>select.add(new Option(c.centers.name+' · '+c.program,c.id)));if(rows.some(c=>c.id===prev))select.value=prev;
   }
   window.growlogRefreshRecoveryTests=()=>testRun(async()=>{await refreshTestClasses();testStatus('테스트 전용 반 목록을 불러왔습니다.');});
-  async function createRecoveryTestClass(){
-    const stamp=crypto.randomUUID().slice(0,8),name=testPrefix+' 가입복구-'+stamp;
-    const center=await getOrCreateCenter(name,false);
-    $('recoveryTestDetails').textContent='생성한 테스트 센터: '+name;
-    const start=todayISO(),endDate=new Date();endDate.setDate(endDate.getDate()+30);
-    const end=[endDate.getFullYear(),String(endDate.getMonth()+1).padStart(2,'0'),String(endDate.getDate()).padStart(2,'0')].join('-');
-    const {data,error}=await db.from('classes').insert({center_id:center.id,term:'테스트',program:'블럭동화',weekday:['일','월','화','수','목','금','토'][new Date().getDay()],class_time:'10:00:00',start_date:start,end_date:end,teacher_id:null,student_capacity:1,class_amount:0,status:'운영중'}).select('id,join_code').single();
-    if(error)throw error;
-    await refreshTestClasses(data.id);testStatus('테스트 반 생성 완료.');
-  }
   async function createRecoveryTestAccount(){
     const {email,password}=testCredentials();
     if(!$("recoveryTestConsent").checked)throw Error('테스트 전용 이메일 및 데이터 생성 확인란을 체크하세요.');
     const c=await selectedTestClass();
-    const suffix=crypto.randomUUID().slice(0,8),guardian=testPrefix+' 보호자-'+suffix;
-    $("recoveryTestChild").value=testPrefix+' 아이-'+suffix;$("recoveryTestBirth").value='2021-01-01';
+    if(!recoveryTestRun?.guardian_name)throw Error('서버 테스트 정보가 없습니다.');
+    const guardian=recoveryTestRun.guardian_name;
+    $("recoveryTestChild").value=recoveryTestRun.child_name;$("recoveryTestBirth").value='2021-01-01';
     await withTestClient(async client=>{
-      const {data,error}=await client.auth.signUp({email,password,options:{data:{guardian_name:guardian}}});if(error)throw error;
+      const {data,error}=await client.auth.signUp({email,password,options:{data:{guardian_name:guardian,growlog_test_run:recoveryTestRun.id}}});if(error)throw error;
       if(!data?.user?.id||Array.isArray(data.user.identities)&&!data.user.identities.length)throw Error('이미 사용된 이메일이거나 새 계정 생성 여부를 확인할 수 없습니다. 다른 테스트 이메일을 사용하세요.');
       testStatus(data.session?'테스트 계정 생성 요청 완료. 아래 미연결 확인을 실행하세요.':'계정 생성 요청 완료. 이메일 확인 링크는 별도 시크릿 창에서 열고, 미연결 확인을 실행하세요.');
     });
@@ -9013,16 +9014,21 @@
   }
   let testPrepared=false;
   window.growlogStartEasyRecoveryTest=()=>testRun(async()=>{
-    if(testPrepared)throw Error('이미 준비된 테스트입니다. 테스트 화면 열기를 눌러주세요.');
+    if(testPrepared||recoveryTestRun)throw Error('이전 테스트를 먼저 정리해주세요.');
     const base=$('recoveryTestBaseEmail').value.trim().toLowerCase();
     if(!/^[^@+\s]+@[^@\s]+\.[^@\s]+$/.test(base))throw Error('본인이 메일을 받을 수 있는 이메일을 입력하세요.');
-    if(!$('recoveryTestConsent').checked)throw Error('테스트 데이터 생성 확인란을 체크하세요.');
-    const [local,domain]=base.split('@'),suffix=crypto.randomUUID().slice(0,8);
-    $('recoveryTestEmail').value=local+'+growlog-test-'+suffix+'@'+domain;
+    if(!$('recoveryTestConsent').checked)throw Error('테스트 데이터 생성 및 자동 정리 확인란을 체크하세요.');
+    const {data:prior,error:priorErr}=await db.rpc('admin_active_recovery_test');if(priorErr)throw priorErr;
+    if(prior?.id)throw Error('이전 테스트가 남아 있습니다. 아래 [테스트 중단·정리]를 눌러주세요.');
+    const id=crypto.randomUUID();
+    testResult([]);testStatus('테스트 전용 센터와 수업반 생성 중...');
+    const {data:run,error}=await db.rpc('admin_start_recovery_test',{p_run:id,p_base_email:base});if(error)throw error;
+    recoveryTestRun=run;
+    $('recoveryTestEmail').value=run.email;
     $('recoveryTestPassword').value='Gt!'+crypto.randomUUID();
-    $('recoveryTestDetails').textContent='테스트 이메일: '+$('recoveryTestEmail').value;
-    testStatus('테스트 전용 센터와 수업반 생성 중...');
-    await createRecoveryTestClass();
+    $('recoveryTestDetails').textContent='테스트 이메일: '+run.email;
+    $("recoveryTestClass").replaceChildren(new Option("자동 생성 테스트 반",run.class_id));
+    $("recoveryTestClass").value=run.class_id;
     testStatus('미연결 학부모 계정 생성 중...');
     await createRecoveryTestAccount();
     testPrepared=true;
@@ -9040,19 +9046,37 @@
     testStatus('실제 학부모 화면 여는 중...');
   }
   window.growlogOpenEasyRecoveryFrame=()=>testRun(openEasyRecoveryFrame);
-  window.growlogVerifyRecoveryAfter=()=>testRun(async()=>{testResult([]);await inspectRecoveryTest(true);});
+  function closeTestFrame(){const frame=$('recoveryTestFrame');if(frame){frame.src='about:blank';frame.classList.add('hide');}}
+  async function cleanupRecoveryTest(verified=false){
+    const {data:active,error:ae}=await db.rpc('admin_active_recovery_test');if(ae)throw ae;
+    const id=recoveryTestRun?.id||active?.id;
+    if(!id){testStatus('정리할 V106 테스트가 없습니다. 새 테스트를 시작할 수 있습니다.');return;}
+    closeTestFrame();
+    testStatus(verified?'연결 검증 성공! 테스트 전용 데이터 정리 중...':'테스트 전용 데이터 정리 중...');
+    const {data,error}=await db.rpc('admin_cleanup_recovery_test',{p_run:id});if(error)throw error;
+    if(!data?.ok)throw Error('테스트 정리 결과를 확인할 수 없습니다.');
+    recoveryTestRun=null;recoveryTestBaseline=null;testPrepared=false;
+    ['recoveryTestEmail','recoveryTestPassword','recoveryTestChild','recoveryTestBirth','recoveryTestClass'].forEach(k=>$(k).value='');
+    $('recoveryTestDetails').textContent='';$('recoveryTestNext').classList.add('hide');$('recoveryTestSetup').classList.remove('hide');
+    const li=document.createElement('li');li.textContent='완료 · 테스트 전용 계정/아이/반/센터 정리';$('recoveryTestResults').append(li);
+    testStatus((verified?'실제 DB 연결 검증 및 자동 정리 완료!':'테스트 정리 완료!')+' 같은 이메일로 새 테스트를 시작할 수 있습니다.');
+    try{teacherRosterCache.clear();teacherRosterPromiseCache.clear();}catch(_){}
+  }
+  async function verifyAndCleanup(){testResult([]);await inspectRecoveryTest(true);try{await cleanupRecoveryTest(true);}catch(e){testStatus('연결 검증은 성공했습니다. 자동 정리 실패: '+(e?.message||e)+' / 테스트 중단·정리 버튼으로 재시도해주세요.');}}
+  window.growlogVerifyRecoveryAfter=()=>testRun(verifyAndCleanup);
+  window.growlogResetRecoveryTest=()=>testRun(async()=>{if(!window.confirm('현재 V106 테스트 전용 데이터만 정리할까요?'))return;await cleanupRecoveryTest(false);});
   window.addEventListener('message',async ev=>{
     const frame=$('recoveryTestFrame');
     if(ev.origin!==location.origin||!frame||ev.source!==frame.contentWindow||profile?.role!=='admin'||!profile.active||!testPrepared||!recoveryTestBaseline)return;
     if(ev.data?.type==='growlog-test-frame-ready'){
-      try{const c=await selectedTestClass();const {email,password}=testCredentials();if(email!==recoveryTestBaseline.email||c.id!==recoveryTestBaseline.classId)throw Error('테스트 정보 변경');frame.contentWindow.postMessage({type:'growlog-test-login',email,password,code:c.join_code,parentId:recoveryTestBaseline.parentId},location.origin);}catch(e){testStatus('테스트 화면 오류: '+e.message);}
+      try{const c=await selectedTestClass();const {email,password}=testCredentials();if(email!==recoveryTestBaseline.email||c.id!==recoveryTestBaseline.classId)throw Error('테스트 정보 변경');frame.contentWindow.postMessage({type:'growlog-test-login',email,password,code:c.join_code,parentId:recoveryTestBaseline.parentId,child:recoveryTestBaseline.name,birth:recoveryTestBaseline.birth},location.origin);}catch(e){testStatus('테스트 화면 오류: '+e.message);}
     }else if(ev.data?.type==='growlog-test-screen-ready'){
-      testStatus('실제 미연결 학부모 화면이 열렸습니다. 아래 테스트 아이 이름과 생년월일을 입력해 연결하세요.');
+      testStatus('실제 미연결 학부모 화면이 열렸습니다. 자동 입력된 테스트 아이 정보를 확인하고 우리 아이 연결하기를 누르세요.');
     }else if(ev.data?.type==='growlog-test-linked'){
-      await testRun(async()=>{testResult([]);await inspectRecoveryTest(true);});
+      await testRun(verifyAndCleanup);
     }else if(ev.data?.type==='growlog-test-frame-error')testStatus('학부모 화면 오류: '+String(ev.data.message||''));
   });
-  window.growlogCloseEasyRecoveryFrame=()=>{const frame=$('recoveryTestFrame');if(frame){frame.src='about:blank';frame.classList.add('hide');}testStatus('테스트 화면을 닫았습니다. 아래 테스트 전용 데이터 정리 안내를 확인하세요.');};
+  window.growlogCloseEasyRecoveryFrame=()=>{const frame=$('recoveryTestFrame');if(frame){frame.src='about:blank';frame.classList.add('hide');}testStatus('테스트 화면을 닫았습니다. 다시 열거나 테스트 중단·정리 버튼을 눌러주세요.');};
 
   async function openAdminRecovery(account){
     if(profile?.role!=="admin")return;
@@ -10495,13 +10519,13 @@
           if(ev.origin!==location.origin||ev.source!==window.parent||ev.data?.type!=='growlog-test-login'||accepted)return;
           accepted=true;
           try{
-            const {email,password,code,parentId}=ev.data;
+            const {email,password,code,parentId,child,birth}=ev.data;
             if(!testEmailOk(email)||!code||!parentId)throw Error('테스트 접속 정보가 올바르지 않습니다.');
             const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;
             if(data.user?.id!==parentId)throw Error('테스트 계정 불일치');
             const p=await getProfile(data.user.id);
             if(p.role!=='parent'||!p.active||!String(p.name||'').startsWith(testPrefix+' 보호자-'))throw Error('테스트 전용 계정만 사용 가능합니다.');
-            session=data.session;window.growlogTestFrameCode=code;
+            session=data.session;window.growlogTestFrameCode=code;window.growlogTestExpected={child,birth,code};
             await routeAuthenticated();
             if(!$('selfRecSave'))throw Error('미연결 학부모 복구 화면이 나타나지 않았습니다.');
             window.parent.postMessage({type:'growlog-test-screen-ready'},location.origin);

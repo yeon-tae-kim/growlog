@@ -9354,16 +9354,16 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 </div>
 <div class="panel" id="recoverytest">
 <h2>회원가입·연결 테스트</h2><p>실제 학부모 화면으로 연결하고 DB 저장 결과까지 확인합니다.</p>
-<div class="admin-login-accuracy-note"><b>실제 DB를 사용합니다.</b><span>테스트 전용 센터·반·계정만 생성합니다. 운영 통계에 포함될 수 있으므로 테스트 종료 후 정리하세요.</span></div>
+<div class="admin-login-accuracy-note"><b>실제 DB를 사용합니다.</b><span>테스트 전용 센터·반·계정만 생성합니다. 테스트 중에는 운영 통계에 포함될 수 있습니다. 검증 성공 후 자동 정리합니다.</span></div>
 <div class="admin-member-section" style="display:grid;gap:12px">
-<div id="recoveryTestSetup"><h3>1. 테스트 시작</h3><label for="recoveryTestBaseEmail">내가 메일을 받을 수 있는 이메일 (처음 한 번)</label><input id="recoveryTestBaseEmail" type="email" placeholder="example@gmail.com" style="width:100%"><p class="muted">이메일에 테스트 전용 주소를 자동으로 붙입니다. Gmail처럼 +주소 수신을 지원하는 이메일을 사용하세요. 인증 메일이 오면 별도 시크릿 창에서 확인하세요.</p><label><input type="checkbox" id="recoveryTestConsent"> 테스트 데이터 생성에 동의합니다.</label><button class="btn" type="button" onclick="growlogStartEasyRecoveryTest()">테스트 시작 (자동 준비)</button></div>
+<div id="recoveryTestSetup"><h3>1. 테스트 시작</h3><label for="recoveryTestBaseEmail">내가 메일을 받을 수 있는 이메일 (처음 한 번)</label><input id="recoveryTestBaseEmail" type="email" placeholder="example@gmail.com" style="width:100%"><p class="muted">이메일에 테스트 전용 주소를 자동으로 붙입니다. Gmail처럼 +주소 수신을 지원하는 이메일을 사용하세요. 인증 메일이 오면 별도 시크릿 창에서 확인하세요.</p><label><input type="checkbox" id="recoveryTestConsent"> 테스트 데이터 생성 및 자동 정리에 동의합니다.</label><button class="btn" type="button" onclick="growlogStartEasyRecoveryTest()">새 테스트 시작 (자동 준비)</button></div>
 <div hidden><select id="recoveryTestClass"></select><input id="recoveryTestEmail" type="email"><input id="recoveryTestPassword" type="password"><input id="recoveryTestChild"><input id="recoveryTestBirth" type="date"></div>
-<p id="recoveryTestDetails" style="overflow-wrap:anywhere"></p><div id="recoveryTestNext" class="hide"><h3>2. 학부모 화면에서 연결</h3><p>가상 생년월일: 2021-01-01. 아래 학부모 화면에서 위 아이 이름과 생년월일을 입력하고 연결하세요. 가입코드는 자동 입력됩니다.</p><button class="btn ghost" type="button" onclick="growlogOpenEasyRecoveryFrame()">테스트 화면 열기 / 인증 후 다시 열기</button></div>
+<p id="recoveryTestDetails" style="overflow-wrap:anywhere"></p><div id="recoveryTestNext" class="hide"><h3>2. 학부모 화면에서 연결</h3><p>아이 이름·생년월일·가입코드는 테스트 화면에 자동 입력됩니다. 내용을 확인하고 우리 아이 연결하기만 눌러주세요.</p><button class="btn ghost" type="button" onclick="growlogOpenEasyRecoveryFrame()">테스트 화면 열기 / 인증 후 다시 열기</button></div>
 <p id="recoveryTestStatus" role="status" aria-live="polite" style="white-space:pre-wrap">테스트 시작을 눌러주세요.</p>
 <iframe id="recoveryTestFrame" class="hide" title="실제 테스트 학부모 화면" style="width:100%;height:760px;border:1px solid #d9e8df;border-radius:12px;background:white" src="about:blank"></iframe>
 <h3>3. 결과 확인</h3><ul id="recoveryTestResults" aria-live="polite"></ul><button class="btn ghost" type="button" onclick="growlogVerifyRecoveryAfter()">DB 연결 다시 검증</button><button class="btn ghost" type="button" onclick="growlogCloseEasyRecoveryFrame()">테스트 화면 닫기</button>
-<p class="muted">테스트 화면에서 연결에 성공하면 DB 검증을 자동 실행합니다. 강사 화면은 별도 확인이 필요합니다. 페이지를 새로고침하면 현재 테스트 진행 상태가 초기화됩니다.</p>
-<h3>테스트 데이터 정리</h3><p>회원 관리에서 위 테스트 이메일 및 [테스트] 보호자·아이를 확인 후 해당 계정만 삭제하고, 센터 관리에서 [테스트] 가입복구 반만 정리하세요. 안전을 위해 실제 데이터를 자동 삭제하지 않습니다.</p>
+<p class="muted">연결 성공 시 DB 검증 후 테스트 데이터가 자동 정리됩니다. 강사 화면은 별도 확인이 필요합니다. 새로고침 후 이전 테스트가 남으면 아래 정리 버튼을 눌러주세요.</p>
+<h3>테스트 데이터 정리</h3><button class="btn ghost" type="button" onclick="growlogResetRecoveryTest()">테스트 중단·정리</button><p class="muted">V106에서 본인이 생성한 테스트만 정리합니다. 이전 버전의 테스트 데이터와 실제 수강생은 자동 삭제하지 않습니다.</p>
 </div></div>
 <div class="panel" id="loginstats">
 <div class="admin-login-page-head">
@@ -11516,7 +11516,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=105"></script>
+<script src="./app.js?v=106"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
