@@ -7940,6 +7940,18 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 @media(max-width:900px){.admin-next-term-grid{grid-template-columns:1fr 1fr}.admin-next-term-grid .auth-field:last-child{grid-column:1/-1}}
 @media(max-width:560px){.admin-next-term-grid{grid-template-columns:1fr}.admin-next-term-grid .auth-field:last-child{grid-column:auto}.admin-next-term-head{flex-direction:column}.admin-next-term-actions .btn{width:100%}}
 </style>
+<style id="growlog-v107-recovery-checkboxes">
+#growlogRecoveryDialog .rec-check-row {display:flex;align-items:center;gap:10px;min-height:44px;padding:5px 0;cursor:pointer;line-height:1.5;}
+#growlogRecoveryDialog .rec-check-row span {flex:1;min-width:0;}
+#growlogRecoveryDialog .rec-check-row input[type="checkbox"] {
+  appearance:auto!important;-webkit-appearance:checkbox!important;
+  width:18px!important;height:18px!important;min-width:18px!important;max-width:18px!important;min-height:18px!important;max-height:18px!important;
+  flex:0 0 18px!important;padding:0!important;margin:0!important;
+  background:revert!important;border:revert!important;border-radius:revert!important;
+  box-shadow:none!important;accent-color:#39875d;cursor:pointer;
+}
+#growlogRecoveryDialog .rec-check-row input[type="checkbox"]:focus-visible {outline:2px solid #39875d!important;outline-offset:3px;}
+</style>
 </head>
 <body class="prod-auth-pending">
 <header class="top">
@@ -11516,7 +11528,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=106"></script>
+<script src="./app.js?v=107"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>

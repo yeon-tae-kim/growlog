@@ -9091,8 +9091,8 @@
       <label>생년월일 (필수)</label><input id="recBirth" type="date" style="width:100%">
       <button type="button" class="btn ghost small" id="recFind">기존 아이 검색</button>
       <label>기존 아이 선택</label><select id="recChild" style="width:100%"><option value="">먼저 검색해주세요</option></select>
-      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="recNew">기존 아이가 없음을 확인했고 새 아이를 등록합니다.</label>
-      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="recConfirm">보호자 본인 및 수강반을 확인했습니다.</label>
+      <label class="rec-check-row" for="recNew"><input type="checkbox" id="recNew"><span>기존 아이가 없음을 확인했고 새 아이를 등록합니다.</span></label>
+      <label class="rec-check-row" for="recConfirm"><input type="checkbox" id="recConfirm"><span>보호자 본인 및 수강반을 확인했습니다.</span></label>
       <p class="muted">기존 성장기록은 삭제하거나 다른 아이로 이동하지 않습니다. 이미 다른 보호자가 연결된 아이도 본인 확인 후 추가 연결할 수 있습니다.</p>
       <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" id="recClose">닫기</button><button type="button" class="btn" id="recSave" disabled>연결 저장</button></div>`;
     document.body.appendChild(dlg);dlg.showModal();
