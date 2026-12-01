@@ -5030,12 +5030,14 @@
         await loadTeacherClasses();
         await loadTeacherInquiries();
         if($("teacherParentInfoPanel")?.classList.contains("on")) await loadTeacherParentInfo();
+        if($("teacherJoinPanel")?.classList.contains("on")) await window.refreshTeacherJoinManager();
       });
     }else{
       activeTeacherProfile=profile;
     }
     bindBulkUpload();
     await loadTeacherClasses();
+    if($("teacherJoinPanel")?.classList.contains("on")) await window.refreshTeacherJoinManager();
     Promise.allSettled([
       loadTeacherInquiries(),
       loadTeacherMultiEnrollment()
@@ -9554,12 +9556,63 @@ module.exports = QRCode;
   function joinManagerDate(c){return String(c.start_date||'').slice(0,4);}
   function joinManagerTerm(c){return [joinManagerDate(c),c.term].filter(Boolean).join(' ');}
   function joinManagerFiltered(){const term=$('joinManagerTerm').value,query=$('joinManagerSearch').value.trim().toLowerCase(),status=$('joinManagerStatus').value;return joinManagerRows.filter(c=>(!term||joinManagerTerm(c)===term)&&(!status||c.status===status)&&(!query||[c.centers?.name,c.program,c.weekday,c.class_time,c.profiles?.name].join(' ').toLowerCase().includes(query)));}
-  function joinManagerNotice(rows){return '안녕하세요. Growlog 학부모 가입 안내드립니다.\n기존 회원은 다시 가입하지 않으셔도 됩니다. 신규 회원은 해당 수업 링크로 가입해주세요.\n\n'+rows.map(c=>`${joinManagerTerm(c)} | ${c.centers.name}\n${c.program} · ${c.weekday} ${String(c.class_time).slice(0,5)}\n${joinManagerLink(c)}`).join('\n\n');}
+  function joinManagerNotice(rows){return '안녕하세요. Growlog 학부모 가입 안내드립니다.\n기존 회원은 다시 가입하지 않으셔도 됩니다. 신규 회원은 해당 수업 링크로 가입해주세요.\n\n'+rows.map(c=>`${joinManagerTerm(c)} | ${c.centers.name}\n${c.program} · ${c.weekday} ${String(c.class_time).slice(0,5)}\n담당 강사: ${String(c.profiles?.name||c.noticeTeacherName||'').trim()||'미지정'}\n${joinManagerLink(c)}`).join('\n\n');}
   async function joinManagerCopy(value){try{await navigator.clipboard.writeText(value);notify('복사했습니다.');}catch(e){$('joinManagerCopyFallback').value=value;$('joinManagerCopyFallback').classList.remove('hide');$('joinManagerCopyFallback').focus();$('joinManagerCopyFallback').select();notify('자동 복사가 제한되어 있습니다. 선택된 내용을 직접 복사해주세요.');}}
   function joinManagerButton(text,fn){const b=document.createElement('button');b.type='button';b.className='btn ghost small';b.textContent=text;b.onclick=fn;return b;}
-  window.renderJoinManager=function(){if(profile?.role!=='admin'||!$('joinManagerList'))return;const rows=joinManagerFiltered(),ready=rows.filter(joinManagerReady);$('joinManagerSummary').textContent=`${new Set(rows.map(c=>c.centers.id)).size}개 센터 · ${rows.length}개 반 · 운영중 링크 ${ready.length}개 · 코드 누락 ${rows.filter(c=>!String(c.join_code||'').trim()).length}개`;const list=$('joinManagerList');list.replaceChildren();$('joinManagerCopyAll').disabled=!ready.length;$('joinManagerCopyFallback').classList.add('hide');if(!rows.length){list.textContent='조건에 맞는 정규반이 없습니다.';return;}const counts=new Map();for(const c of rows){if(!counts.has(c.centers.id)){const group=document.createElement('section');group.className='join-manager-group';const head=document.createElement('div');head.className='join-manager-head';const label=document.createElement('b');label.textContent=c.centers.name;head.append(label);const centerRows=ready.filter(x=>x.centers.id===c.centers.id);const copy=joinManagerButton('센터 안내문 복사',()=>joinManagerCopy(joinManagerNotice(centerRows)));copy.disabled=!centerRows.length;head.append(copy);group.append(head);list.append(group);counts.set(c.centers.id,group);}const card=document.createElement('div');card.className='join-manager-row';const info=document.createElement('div');const title=document.createElement('b');title.textContent=`${c.program} · ${c.weekday} ${String(c.class_time||'').slice(0,5)}`;const sub=document.createElement('div');sub.className='muted';sub.textContent=`${joinManagerTerm(c)} · ${c.profiles?.name||'강사 미지정'} · ${c.status}`;info.append(title,sub);const actions=document.createElement('div');actions.className='join-manager-actions';if(joinManagerReady(c)){actions.append(joinManagerButton('링크 복사',()=>joinManagerCopy(joinManagerLink(c))),joinManagerButton('안내문 복사',()=>joinManagerCopy(joinManagerNotice([c]))),joinManagerButton('QR 보기',()=>showJoinManagerQR(c)));}else{const note=document.createElement('span');note.className='muted';note.textContent=!String(c.join_code||'').trim()?'가입코드 누락 · 반 확인 필요':'예정 반 · 운영 시작 후 공유';actions.append(note);}card.append(info,actions);counts.get(c.centers.id).append(card);}};
-  function showJoinManagerQR(c){if(!joinManagerReady(c))return;try{const qr=new growlogQR(-1,1);qr.addData(joinManagerLink(c));qr.make();const n=qr.getModuleCount(),scale=7,canvas=$('joinManagerQRCanvas');canvas.width=canvas.height=(n+8)*scale;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#000';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*scale,(y+4)*scale,scale,scale);$('joinManagerQRTitle').textContent=`${c.centers.name} · ${c.program} · ${c.weekday} ${String(c.class_time).slice(0,5)}`;$('joinManagerQRBox').classList.remove('hide');$('joinManagerQRDownload').onclick=()=>{const a=document.createElement('a');a.download='Growlog-가입QR.png';a.href=canvas.toDataURL('image/png');a.click();};$('joinManagerQRBox').scrollIntoView({block:'nearest'});}catch(e){notify('QR 생성 실패: '+e.message);}}
-  window.refreshJoinManager=async function(){if(profile?.role!=='admin'||joinManagerBusy)return;joinManagerBusy=true;$('joinManagerSummary').textContent='반 목록 확인 중…';$('joinManagerCopyAll').disabled=true;$('joinManagerList').replaceChildren();$('joinManagerQRBox').classList.add('hide');try{const rows=await fetchAllAdminRows((a,b)=>db.from('classes').select('id,term,program,weekday,class_time,start_date,end_date,status,join_code,centers(id,name,is_trial),profiles!classes_teacher_id_fkey(id,name)').order('id').range(a,b));joinManagerRows=rows.filter(joinManagerEligible).sort((a,b)=>String(a.centers.name).localeCompare(String(b.centers.name),'ko')||String(a.weekday).localeCompare(String(b.weekday),'ko')||String(a.class_time).localeCompare(String(b.class_time)));const select=$('joinManagerTerm'),prev=select.value;select.replaceChildren(new Option('전체 학기',''));for(const t of [...new Set(joinManagerRows.map(joinManagerTerm))].sort().reverse())select.add(new Option(t,t));select.value=[...select.options].some(o=>o.value===prev)?prev:'';window.renderJoinManager();}catch(e){joinManagerRows=[];$('joinManagerSummary').textContent='조회 실패: '+e.message;}finally{joinManagerBusy=false;}};
+  window.renderJoinManager=function(){if(profile?.role!=='admin'||!$('joinManagerList'))return;const rows=joinManagerFiltered(),ready=rows.filter(joinManagerReady);$('joinManagerSummary').textContent=`${new Set(rows.map(c=>c.centers.id)).size}개 센터 · ${rows.length}개 반 · 운영중 링크 ${ready.length}개 · 코드 누락 ${rows.filter(c=>!String(c.join_code||'').trim()).length}개`;const list=$('joinManagerList');list.replaceChildren();$('joinManagerCopyAll').disabled=!ready.length;$('joinManagerCopyFallback').classList.add('hide');if(!rows.length){list.textContent='조건에 맞는 정규반이 없습니다.';return;}const counts=new Map();for(const c of rows){if(!counts.has(c.centers.id)){const group=document.createElement('section');group.className='join-manager-group';const head=document.createElement('div');head.className='join-manager-head';const label=document.createElement('b');label.textContent=c.centers.name;head.append(label);const centerRows=ready.filter(x=>x.centers.id===c.centers.id);const copy=joinManagerButton('센터 안내문 복사',()=>joinManagerCopy(joinManagerNotice(centerRows)));copy.disabled=!centerRows.length;head.append(copy);group.append(head);list.append(group);counts.set(c.centers.id,group);}const card=document.createElement('div');card.className='join-manager-row';const info=document.createElement('div');const title=document.createElement('b');title.textContent=`${c.program} · ${c.weekday} ${String(c.class_time||'').slice(0,5)}`;const sub=document.createElement('div');sub.className='muted';sub.textContent=`${joinManagerTerm(c)} · ${c.profiles?.name||'강사 미지정'} · ${c.status}`;info.append(title,sub);const actions=document.createElement('div');actions.className='join-manager-actions';if(joinManagerReady(c)){actions.append(joinManagerButton('링크 복사',()=>joinManagerCopy(joinManagerLink(c))),joinManagerButton('안내문 복사',()=>joinManagerCopy(joinManagerNotice([c]))),joinManagerButton('QR 보기',()=>showJoinManagerQR(c,card)));}else{const note=document.createElement('span');note.className='muted';note.textContent=!String(c.join_code||'').trim()?'가입코드 누락 · 반 확인 필요':'예정 반 · 운영 시작 후 공유';actions.append(note);}card.append(info,actions);counts.get(c.centers.id).append(card);}};
+  function showJoinManagerQR(c,card){
+    if(!joinManagerReady(c)||!card)return;
+    const existing=card.querySelector('.join-manager-inline-qr');
+    const toggle=Array.from(card.querySelectorAll('button')).find(b=>b.dataset.joinQr==='true'||b.textContent==='QR 보기');
+    if(existing){existing.remove();if(toggle){toggle.textContent='QR 보기';toggle.setAttribute('aria-expanded','false');}return;}
+    try{
+      const qr=new growlogQR(-1,1);qr.addData(joinManagerLink(c));qr.make();
+      const n=qr.getModuleCount(),scale=7,canvas=document.createElement('canvas');canvas.width=canvas.height=(n+8)*scale;
+      canvas.setAttribute('aria-label','학부모 가입 QR');const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#000';
+      for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*scale,(y+4)*scale,scale,scale);
+      const panel=document.createElement('section');panel.className='join-manager-inline-qr';
+      const title=document.createElement('b');title.textContent=`${c.centers.name} · ${c.program} · ${c.weekday} ${String(c.class_time).slice(0,5)}`;
+      const controls=document.createElement('div');controls.className='join-manager-actions';
+      controls.append(joinManagerButton('QR 이미지 저장',()=>{const a=document.createElement('a');a.download='Growlog-가입QR.png';a.href=canvas.toDataURL('image/png');a.click();}),joinManagerButton('닫기',()=>showJoinManagerQR(c,card)));
+      panel.append(title,canvas,controls);card.append(panel);
+      if(toggle){toggle.dataset.joinQr='true';toggle.textContent='QR 닫기';toggle.setAttribute('aria-expanded','true');}
+    }catch(e){notify('QR 생성 실패: '+e.message);}
+  }
+  let teacherJoinRequest=0;
+  window.refreshTeacherJoinManager=async function(){
+    const root=$('teacherJoinList'),summary=$('teacherJoinSummary');
+    if(!root||!summary)return;
+    const request=++teacherJoinRequest;root.replaceChildren();
+    const owner=profile?.role==='teacher'?profile.id:profile?.role==='admin'?activeTeacherProfile?.id:null;
+    const viewer=profile?.id;
+    const teacherName=profile?.role==='teacher'?profile.name:activeTeacherProfile?.name;
+    if(!owner){summary.textContent='담당 강사를 확인할 수 없습니다.';return;}
+    const stillCurrent=()=>request===teacherJoinRequest&&profile?.id===viewer&&(profile.role==='teacher'?profile.id:profile.role==='admin'?activeTeacherProfile?.id:null)===owner;
+    summary.textContent='담당 반 확인 중…';
+    try{
+      const rows=await fetchAllAdminRows((a,b)=>db.from('classes').select('id,teacher_id,term,program,weekday,class_time,start_date,end_date,status,join_code,centers(id,name,is_trial)').eq('teacher_id',owner).eq('status','운영중').order('id').range(a,b));
+      if(!stillCurrent())return;
+      const classes=rows.filter(c=>c.teacher_id===owner&&joinManagerEligible(c)&&c.status==='운영중').sort((a,b)=>String(a.centers.name).localeCompare(String(b.centers.name),'ko')||String(a.weekday).localeCompare(String(b.weekday),'ko')||String(a.class_time).localeCompare(String(b.class_time)));
+      summary.textContent=`담당 운영반 ${classes.length}개 · 가입링크 ${classes.filter(joinManagerReady).length}개`;
+      if(!classes.length){root.textContent='현재 담당 중인 정규 수업반이 없습니다.';return;}
+      const groups=new Map();
+      for(const c of classes){
+        c.noticeTeacherName=teacherName;
+        if(!groups.has(c.centers.id)){const group=document.createElement('section');group.className='join-manager-group';const head=document.createElement('b');head.textContent=c.centers.name;group.append(head);root.append(group);groups.set(c.centers.id,group);}
+        const card=document.createElement('div');card.className='join-manager-row';
+        const info=document.createElement('div'),title=document.createElement('b'),sub=document.createElement('div');
+        title.textContent=`${c.program} · ${c.weekday} ${String(c.class_time||'').slice(0,5)}`;sub.className='muted';sub.textContent=joinManagerTerm(c);info.append(title,sub);
+        const actions=document.createElement('div');actions.className='join-manager-actions';
+        if(joinManagerReady(c)){
+          const copy=async value=>{if(!stillCurrent())return;try{await navigator.clipboard.writeText(value);notify('복사했습니다.');}catch(e){if(!stillCurrent())return;let field=card.querySelector('textarea');if(!field){field=document.createElement('textarea');field.readOnly=true;field.rows=4;field.style.width='100%';field.setAttribute('aria-label','직접 복사할 가입 안내');card.append(field);}field.value=value;field.focus();field.select();notify('선택된 내용을 직접 복사해주세요.');}};
+          actions.append(joinManagerButton('링크 복사',()=>copy(joinManagerLink(c))),joinManagerButton('안내문 복사',()=>copy(joinManagerNotice([c]))),joinManagerButton('QR 보기',()=>{if(stillCurrent())showJoinManagerQR(c,card);}));
+        }else{actions.textContent='가입코드 누락 · 관리자에게 문의해주세요.';}
+        card.append(info,actions);groups.get(c.centers.id).append(card);
+      }
+    }catch(e){if(stillCurrent())summary.textContent='조회 실패: '+e.message;}
+  };
+
+  window.refreshJoinManager=async function(){if(profile?.role!=='admin'||joinManagerBusy)return;joinManagerBusy=true;$('joinManagerSummary').textContent='반 목록 확인 중…';$('joinManagerCopyAll').disabled=true;$('joinManagerList').replaceChildren();try{const rows=await fetchAllAdminRows((a,b)=>db.from('classes').select('id,term,program,weekday,class_time,start_date,end_date,status,join_code,centers(id,name,is_trial),profiles!classes_teacher_id_fkey(id,name)').order('id').range(a,b));joinManagerRows=rows.filter(joinManagerEligible).sort((a,b)=>String(a.centers.name).localeCompare(String(b.centers.name),'ko')||String(a.weekday).localeCompare(String(b.weekday),'ko')||String(a.class_time).localeCompare(String(b.class_time)));const select=$('joinManagerTerm'),prev=select.value;select.replaceChildren(new Option('전체 학기',''));for(const t of [...new Set(joinManagerRows.map(joinManagerTerm))].sort().reverse())select.add(new Option(t,t));select.value=[...select.options].some(o=>o.value===prev)?prev:'';window.renderJoinManager();}catch(e){joinManagerRows=[];$('joinManagerSummary').textContent='조회 실패: '+e.message;}finally{joinManagerBusy=false;}};
   window.copyAllJoinManager=()=>{if(profile?.role!=='admin')return;const rows=joinManagerFiltered().filter(joinManagerReady);if(rows.length)joinManagerCopy(joinManagerNotice(rows));};
 
   function growlogNextTermDefaults(c){
@@ -11636,6 +11689,7 @@ module.exports = QRCode;
 
           await loadTeacherInquiries();
           if($("teacherParentInfoPanel")?.classList.contains("on")) await loadTeacherParentInfo();
+        if($("teacherJoinPanel")?.classList.contains("on")) await window.refreshTeacherJoinManager();
           if($("teacherMultiPanel")?.classList.contains("on")) await loadTeacherMultiEnrollment();
         }else{
           teacherRosterRefreshNeeded=false;

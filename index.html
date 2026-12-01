@@ -7952,7 +7952,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 }
 #growlogRecoveryDialog .rec-check-row input[type="checkbox"]:focus-visible {outline:2px solid #39875d!important;outline-offset:3px;}
 </style>
-<style id="growlog-v108-join-manager">.join-manager-group{border:1px solid #e0e8e4;border-radius:14px;padding:12px;margin:12px 0;background:#fff}.join-manager-head,.join-manager-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.join-manager-row{padding:12px 0;border-top:1px solid #edf0ef;margin-top:9px}.join-manager-actions{display:flex;gap:6px;flex-wrap:wrap}.join-manager-row .muted{font-size:12px;margin-top:4px}#joinManagerSummary{font-size:13px}#joinmanager .btn{white-space:nowrap}@media(max-width:600px){.join-manager-row{align-items:flex-start;flex-direction:column}.join-manager-actions{width:100%}}</style>
+<style id="growlog-v109-join-manager">.join-manager-inline-qr{flex:0 0 100%;width:100%;box-sizing:border-box;border:1px solid #e0e8e4;border-radius:12px;padding:12px;background:#f8faf9;text-align:center}.join-manager-inline-qr canvas{display:block;width:min(100%,260px);height:auto;margin:12px auto;image-rendering:pixelated}.join-manager-inline-qr .join-manager-actions{justify-content:center}#teacherJoinPanel .btn{white-space:nowrap}.join-manager-group{border:1px solid #e0e8e4;border-radius:14px;padding:12px;margin:12px 0;background:#fff}.join-manager-head,.join-manager-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.join-manager-row{padding:12px 0;border-top:1px solid #edf0ef;margin-top:9px}.join-manager-actions{display:flex;gap:6px;flex-wrap:wrap}.join-manager-row .muted{font-size:12px;margin-top:4px}#joinManagerSummary{font-size:13px}#joinmanager .btn{white-space:nowrap}@media(max-width:600px){.join-manager-row{align-items:flex-start;flex-direction:column}.join-manager-actions{width:100%}}</style>
 </head>
 <body class="prod-auth-pending">
 <header class="top">
@@ -8621,6 +8621,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <button id="teacherInquiryTab" onclick="showTeacherPanel('inquiries')" type="button">학부모 문의 <span class="badge warn" id="teacherUnreadCount" style="margin-left:4px">1</span></button>
 <button id="teacherParentInfoTab" onclick="showTeacherPanel('parentinfo')" type="button">학부모 정보</button>
 <button id="teacherMultiTab" onclick="showTeacherPanel('multi')" type="button">수강생 관리</button>
+<button id="teacherJoinTab" onclick="showTeacherPanel('join')" type="button">가입링크</button>
 </div>
 <div class="teacher-panel on" id="teacherRecordsPanel">
 <div class="teacher-class-select" id="teacherClassSelectView">
@@ -8859,6 +8860,9 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="card"><div class="prod-empty">수강생 정보를 불러오는 중입니다.</div></div>
 </div>
 </div>
+<div class="teacher-panel" id="teacherJoinPanel">
+<div class="hero"><div><span class="badge">가입링크</span><h1>내 담당 반 가입링크</h1><p>현재 담당하는 정규 수업반의 가입링크와 QR을 학부모님께 전달할 수 있어요. 기존 회원은 다시 가입하지 않아도 됩니다.</p></div></div>
+<div class="card"><div class="join-manager-head"><span id="teacherJoinSummary" aria-live="polite">담당 반 확인 중…</span><button class="btn ghost small" type="button" onclick="refreshTeacherJoinManager()">새로고침</button></div><div id="teacherJoinList"></div></div></div>
 </section>
 <section class="role hide" id="admin">
 <div class="hero"><div><span class="badge">관리자</span><h1>Growlog 운영 대시보드</h1><p>회원 · 수업 · 비용 · 성장기록 · 학부모 문의 관리</p></div></div>
@@ -8986,7 +8990,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div id="adminGalleryGrid"></div>
 <button class="btn ghost ag-more" id="adminGalleryMore" onclick="loadAdminPhotoGallery()" type="button">자료 더 보기</button>
 </div>
-<div class="panel" id="joinmanager"><h2>학기 · 가입링크 관리</h2><p class="muted">정규 수업반의 기존 가입코드로 링크와 QR을 자동 생성합니다. 학기 자동 전환 시 같은 반의 링크는 유지됩니다. 예정 반은 운영 시작 후 공유하세요.</p><div class="admin-class-filter-grid"><div class="admin-filter-item"><label for="joinManagerTerm">학기</label><select id="joinManagerTerm" onchange="renderJoinManager()"><option value="">전체 학기</option></select></div><div class="admin-filter-item"><label for="joinManagerSearch">센터 / 프로그램 / 강사</label><input id="joinManagerSearch" placeholder="검색" oninput="renderJoinManager()"/></div><div class="admin-filter-item"><label for="joinManagerStatus">상태</label><select id="joinManagerStatus" onchange="renderJoinManager()"><option value="">전체</option><option>운영중</option><option>예정</option></select></div><button type="button" class="btn ghost small" onclick="refreshJoinManager()">새로고침</button></div><div class="join-manager-head"><span id="joinManagerSummary" aria-live="polite">반 목록 확인 중…</span><button type="button" class="btn small" id="joinManagerCopyAll" disabled onclick="copyAllJoinManager()">전체 안내문 복사</button></div><textarea id="joinManagerCopyFallback" class="hide" readonly rows="5" aria-label="직접 복사할 안내문" style="width:100%"></textarea><div id="joinManagerList"></div><section id="joinManagerQRBox" class="hide join-manager-group"><div class="join-manager-head"><b id="joinManagerQRTitle"></b><button type="button" class="btn ghost small" onclick="document.getElementById('joinManagerQRBox').classList.add('hide')">닫기</button></div><canvas id="joinManagerQRCanvas" style="display:block;max-width:100%;height:auto;margin:12px auto" aria-label="가입 QR"></canvas><button type="button" class="btn small" id="joinManagerQRDownload">QR 이미지 저장</button></section></div>
+<div class="panel" id="joinmanager"><h2>학기 · 가입링크 관리</h2><p class="muted">정규 수업반의 기존 가입코드로 링크와 QR을 자동 생성합니다. 학기 자동 전환 시 같은 반의 링크는 유지됩니다. 예정 반은 운영 시작 후 공유하세요.</p><div class="admin-class-filter-grid"><div class="admin-filter-item"><label for="joinManagerTerm">학기</label><select id="joinManagerTerm" onchange="renderJoinManager()"><option value="">전체 학기</option></select></div><div class="admin-filter-item"><label for="joinManagerSearch">센터 / 프로그램 / 강사</label><input id="joinManagerSearch" placeholder="검색" oninput="renderJoinManager()"/></div><div class="admin-filter-item"><label for="joinManagerStatus">상태</label><select id="joinManagerStatus" onchange="renderJoinManager()"><option value="">전체</option><option>운영중</option><option>예정</option></select></div><button type="button" class="btn ghost small" onclick="refreshJoinManager()">새로고침</button></div><div class="join-manager-head"><span id="joinManagerSummary" aria-live="polite">반 목록 확인 중…</span><button type="button" class="btn small" id="joinManagerCopyAll" disabled onclick="copyAllJoinManager()">전체 안내문 복사</button></div><textarea id="joinManagerCopyFallback" class="hide" readonly rows="5" aria-label="직접 복사할 안내문" style="width:100%"></textarea><div id="joinManagerList"></div></div>
 <div class="panel on" id="classes">
 <h2>센터 관리</h2>
 <div class="admin-class-section">
@@ -9822,16 +9826,20 @@ function showTeacherPanel(panel){
   const inquiries=panel==="inquiries";
   const parentinfo=panel==="parentinfo";
   const multi=panel==="multi";
+  const join=panel==="join";
 
   document.getElementById("teacherRecordsPanel")?.classList.toggle("on",records);
   document.getElementById("teacherInquiriesPanel")?.classList.toggle("on",inquiries);
   document.getElementById("teacherParentInfoPanel")?.classList.toggle("on",parentinfo);
   document.getElementById("teacherMultiPanel")?.classList.toggle("on",multi);
+  document.getElementById("teacherJoinPanel")?.classList.toggle("on",join);
 
   document.getElementById("teacherRecordTab")?.classList.toggle("on",records);
   document.getElementById("teacherInquiryTab")?.classList.toggle("on",inquiries);
   document.getElementById("teacherParentInfoTab")?.classList.toggle("on",parentinfo);
   document.getElementById("teacherMultiTab")?.classList.toggle("on",multi);
+  document.getElementById("teacherJoinTab")?.classList.toggle("on",join);
+  if(join && window.refreshTeacherJoinManager) window.refreshTeacherJoinManager();
 
   if(inquiries){
     if(window.refreshTeacherInquiries){
@@ -11531,7 +11539,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=108"></script>
+<script src="./app.js?v=109"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
