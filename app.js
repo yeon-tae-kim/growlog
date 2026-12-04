@@ -5101,13 +5101,15 @@
     const tomorrowList=$("teacherTomorrowClassList");
     const otherList=$("teacherOtherClassList");
     const pastList=$("teacherPastClassList");
-    if(!pastWeekList||!todayList||!tomorrowList||!otherList||!pastList) return;
+    const plannedList=$("teacherPlannedClassList");
+    if(!pastWeekList||!todayList||!tomorrowList||!otherList||!pastList||!plannedList) return;
 
     pastWeekList.innerHTML="";
     todayList.innerHTML="";
     tomorrowList.innerHTML="";
     otherList.innerHTML="";
     pastList.innerHTML="";
+    plannedList.innerHTML="";
 
     const today=todayISO();
     const tomorrow=tomorrowISO();
@@ -5121,12 +5123,10 @@
     if($("teacherTodayWeekdayBadge")) $("teacherTodayWeekdayBadge").textContent=displaySessionDate(today);
     if($("teacherTomorrowWeekdayBadge")) $("teacherTomorrowWeekdayBadge").textContent=displaySessionDate(tomorrow);
 
-    const usedClassIds=new Set();
 
     const addSessionCard=async(session,target,mode)=>{
       const c=classById.get(session.class_id);
       if(!c)return;
-      usedClassIds.add(c.id);
 
       const {count}=await db.from("enrollments")
         .select("*",{count:"exact",head:true})
@@ -5194,23 +5194,29 @@
     todaySessions.forEach(s=>addSessionCard(s,todayList,"today"));
     tomorrowSessions.forEach(s=>addSessionCard(s,tomorrowList,"tomorrow"));
 
-    // 메인 3구간에 잡히지 않은 담당수업도 일정관리 접근권한을 유지합니다.
-    const otherActive=classes.filter(c=>c.status!=="종료"&&!usedClassIds.has(c.id));
+    // 관리자와 동일한 상태 기준. 날짜별 목록에 있는 운영반도 전체 목록에 표시합니다.
+    const otherActive=classes.filter(c=>c.status==="운영중");
+    const planned=classes.filter(c=>c.status==="예정");
     const ended=classes.filter(c=>c.status==="종료");
 
-    const addOtherCard=c=>{
+    const addOtherCard=(c,target)=>{
       const card=document.createElement("div");
       card.className="teacher-class-card compact";
       card.innerHTML=`<div><b>${escape(c.centers?.name||"")} · ${escape(c.program||"")}</b>
-        <div class="teacher-class-meta"><span class="badge gray">${escape(c.weekday||"")}요일 ${escape(String(c.class_time||"").slice(0,5))}</span></div></div>
+        <div class="teacher-class-meta"><span class="badge ${c.status==="운영중"?"":"gray"}">${escape(c.status)}</span><span class="badge gray">${escape(c.weekday||"")}요일 ${escape(String(c.class_time||"").slice(0,5))}</span></div></div>
         <button class="btn ghost small" type="button">${c.status==="종료"?"지난 기록":"일정 관리"}</button>`;
       q("button",card).onclick=()=>openTeacherClassProd(c,null);
-      (c.status==="종료"?pastList:otherList).appendChild(card);
+      target.appendChild(card);
     };
-    otherActive.forEach(addOtherCard);
-    ended.forEach(addOtherCard);
+    otherActive.forEach(c=>addOtherCard(c,otherList));
+    planned.forEach(c=>addOtherCard(c,plannedList));
+    ended.forEach(c=>addOtherCard(c,pastList));
+    for(const [id,rows] of [["teacherActiveCountBadge",otherActive],["teacherPlannedCountBadge",planned],["teacherEndedCountBadge",ended]]){
+      if($(id)) $(id).textContent=`${rows.length}개`;
+    }
 
-    if(!otherActive.length) otherList.innerHTML='<div class="teacher-class-empty">추가 담당 수업이 없습니다.</div>';
+    if(!otherActive.length) otherList.innerHTML='<div class="teacher-class-empty">운영 중인 담당 수업이 없습니다.</div>';
+    if(!planned.length) plannedList.innerHTML='<div class="teacher-class-empty">운영 예정 수업이 없습니다.</div>';
     if(!ended.length) pastList.innerHTML='<div class="teacher-class-empty">종료된 이전 수업이 없습니다.</div>';
   }
 

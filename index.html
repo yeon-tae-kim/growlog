@@ -8650,10 +8650,17 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <span class="muted">오늘 제외 · 최근 7일</span>
 </div>
 <div class="teacher-class-list" id="teacherPastWeekClassList"></div>
-<details class="teacher-other-classes">
-<summary>다른 담당 수업 · 종료된 이전 수업 보기</summary>
+<details class="teacher-other-classes" open>
+<summary>전체 운영 중인 담당 수업 <span class="badge gray" id="teacherActiveCountBadge"></span></summary>
 <div class="teacher-class-list" id="teacherOtherClassList" style="margin-top:12px"></div>
-<div class="teacher-class-list" id="teacherPastClassList" style="margin-top:10px"></div>
+</details>
+<details class="teacher-other-classes">
+<summary>운영 예정 수업 보기 <span class="badge gray" id="teacherPlannedCountBadge"></span></summary>
+<div class="teacher-class-list" id="teacherPlannedClassList" style="margin-top:12px"></div>
+</details>
+<details class="teacher-other-classes">
+<summary>종료된 이전 수업 보기 <span class="badge gray" id="teacherEndedCountBadge"></span></summary>
+<div class="teacher-class-list" id="teacherPastClassList" style="margin-top:12px"></div>
 </details>
 <section class="teacher-trial-section">
 <div class="teacher-class-section-title teacher-trial-section-title">
@@ -11569,7 +11576,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=112"></script>
+<script src="./app.js?v=113"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
