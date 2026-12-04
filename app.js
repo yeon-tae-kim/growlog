@@ -4686,7 +4686,7 @@
     if(!fee){ notice.classList.add("hide"); return; }
     notice.classList.remove("hide");
     if($("parentFeeProgram")) $("parentFeeProgram").textContent=fee.program||"";
-    if($("parentFeeItem")) $("parentFeeItem").textContent=fee.item||"";
+    if($("parentFeeItem")) $("parentFeeItem").textContent=feeDisplayName(fee.program,fee.item);
     if($("parentFeeAmount")) $("parentFeeAmount").textContent=money(fee.amount);
     if($("parentFeeDepositor")) $("parentFeeDepositor").textContent=(fee.classes?.centers?.name||"센터")+"_"+activeChild.name;
   }
@@ -5031,6 +5031,7 @@
         await loadTeacherInquiries();
         if($("teacherParentInfoPanel")?.classList.contains("on")) await loadTeacherParentInfo();
         if($("teacherJoinPanel")?.classList.contains("on")) await window.refreshTeacherJoinManager();
+        if($("teacherFeePanel")?.classList.contains("on")) await window.refreshTeacherFees();
       });
     }else{
       activeTeacherProfile=profile;
@@ -5038,6 +5039,7 @@
     bindBulkUpload();
     await loadTeacherClasses();
     if($("teacherJoinPanel")?.classList.contains("on")) await window.refreshTeacherJoinManager();
+    if($("teacherFeePanel")?.classList.contains("on")) await window.refreshTeacherFees();
     Promise.allSettled([
       loadTeacherInquiries(),
       loadTeacherMultiEnrollment()
@@ -10883,15 +10885,42 @@ module.exports = QRCode;
     prepareResponsiveTables();
   }
 
+  function feeDisplayName(program,item){return ["블록동화","블럭동화","블록과학","블럭과학"].includes(program)?"블럭키트 대여비":(item||"추가비용");}
+  const feeAccount="신한은행 110-228-159665 김연태(Rall_Edu)";
+  async function copyFeeValue(value){try{await navigator.clipboard.writeText(value);notify("복사했습니다.");}catch(e){window.prompt("아래 내용을 복사해주세요.",value);}}
+  window.copyFeeAccount=()=>copyFeeValue("110-228-159665");
+  window.copyFeeDetails=()=>copyFeeValue(feeAccount+"\n입금자명: "+($('parentFeeDepositor')?.textContent||"")+"\n금액: "+($('parentFeeAmount')?.textContent||""));
+  let teacherFeeRequest=0;
+  window.refreshTeacherFees=async function(){
+    const root=$("teacherFeeList"), summary=$("teacherFeeSummary");if(!root||!summary)return;
+    const request=++teacherFeeRequest, viewer=profile?.id, owner=profile?.role==="teacher"?viewer:profile?.role==="admin"?activeTeacherProfile?.id:null;
+    root.replaceChildren();summary.textContent="조회 중…";
+    const current=()=>request===teacherFeeRequest&&viewer===profile?.id&&owner===(profile?.role==="teacher"?profile.id:profile?.role==="admin"?activeTeacherProfile?.id:null);
+    if(!owner){summary.textContent="담당 강사를 확인할 수 없습니다.";return;}
+    try{
+      const {data,error}=await db.rpc("growlog_v111_list_fees",{p_teacher:owner});if(error)throw error;if(!current())return;
+      const rows=data||[];summary.textContent=`대상 ${rows.length}명(수강반 기준) · 입금완료 ${rows.filter(f=>f.paid).length}건`;
+      if(!rows.length){root.textContent="등록된 대여비 대상이 없습니다. 관리자에게 확인해주세요.";return;}
+      for(const f of rows){
+        const card=document.createElement("div");card.className="record";card.style.marginTop="10px";
+        card.innerHTML=`<b>${escape(f.name||"")}</b><div class="muted">${escape(f.center||"")} · ${escape(f.program||"")} · ${escape(f.weekday||"")} ${escape(String(f.time||"").slice(0,5))} · ${escape(f.term||"")}</div><div style="margin:8px 0">블럭키트 대여비: <b>${escape(money(f.amount))}</b></div>`;
+        const actions=document.createElement("div");actions.className="row";actions.style.flexWrap="wrap";
+        const vis=document.createElement("button"),paid=document.createElement("button");vis.type=paid.type="button";vis.className=paid.className="btn small ghost";
+        const draw=()=>{vis.textContent=f.visible?"노출 중 · 숨기기":"미노출 · 노출하기";paid.textContent=f.paid?"입금완료 · 취소":"미입금 · 입금확인";paid.classList.toggle("ghost",!!f.paid);};draw();
+        const change=async(field)=>{if(!current())return;const next=!f[field];if(field==="paid"&&!confirm(next?"실제 입금을 확인하셨나요?":"입금완료를 취소할까요?"))return;vis.disabled=paid.disabled=true;try{const {data,error}=await db.rpc("growlog_v111_set_fee",{p_id:f.id,p_field:field,p_value:next});if(error)throw error;if(!current())return;Object.assign(f,data);draw();summary.textContent=`대상 ${rows.length}명(수강반 기준) · 입금완료 ${rows.filter(x=>x.paid).length}건`;notify("저장했습니다.");}catch(e){if(current())notify("저장 실패: "+e.message);}finally{vis.disabled=paid.disabled=false;}};
+        vis.onclick=()=>change("visible");paid.onclick=()=>change("paid");actions.append(vis,paid);card.append(actions);root.append(card);
+      }
+    }catch(e){if(current())summary.textContent="조회 실패: "+e.message+" (V111 SQL 적용 여부 확인)";}
+  };
   async function ensureFees(){
     const {data:enrs,error}=await db.from("enrollments")
       .select("child_id,class_id,children(name),classes(program)");
     if(error) throw error;
     const map={
-      "블록동화":"대여비 및 교재비",
-      "블럭동화":"대여비 및 교재비",
-      "블록과학":"대여비 및 교재비",
-      "블럭과학":"대여비 및 교재비",
+      "블록동화":"블럭키트 대여비",
+      "블럭동화":"블럭키트 대여비",
+      "블록과학":"블럭키트 대여비",
+      "블럭과학":"블럭키트 대여비",
       "영어뮤지컬":"교구 및 교재비",
       "나도배우 영어뮤지컬 인형극":"교구 및 교재비",
       "영어뮤지컬인형극":"교구 및 교재비",
@@ -10933,7 +10962,7 @@ module.exports = QRCode;
       tr.dataset.center=f.center;
       tr.dataset.program=f.classProgram||"미지정";
       tr.dataset.time=f.schedule||"-";
-      tr.innerHTML=`<td>${escape(f.children?.name||"")}</td><td>${escape(f.center)}</td><td>${escape(f.classLabel)}</td><td>${escape(f.schedule)}</td><td>${escape(f.item)}</td>
+      tr.innerHTML=`<td>${escape(f.children?.name||"")}</td><td>${escape(f.center)}</td><td>${escape(f.classLabel)}</td><td>${escape(f.schedule)}</td><td>${escape(feeDisplayName(f.classProgram,f.item))}</td>
         <td><div class="fee-amount-editor"><input class="fee-amount-input" inputmode="numeric" value="${Number(f.amount||0).toLocaleString("ko-KR")}"><span>원</span></div></td>
         <td><input class="switch" id="fee-vis-${f.id}" type="checkbox" ${f.visible?"checked":""}><label for="fee-vis-${f.id}" class="toggle"></label></td>
         <td><button class="btn small ${f.paid?"ghost":""}">${f.paid?"완료":"입금확인"}</button></td>`;
@@ -11690,6 +11719,7 @@ module.exports = QRCode;
           await loadTeacherInquiries();
           if($("teacherParentInfoPanel")?.classList.contains("on")) await loadTeacherParentInfo();
         if($("teacherJoinPanel")?.classList.contains("on")) await window.refreshTeacherJoinManager();
+        if($("teacherFeePanel")?.classList.contains("on")) await window.refreshTeacherFees();
           if($("teacherMultiPanel")?.classList.contains("on")) await loadTeacherMultiEnrollment();
         }else{
           teacherRosterRefreshNeeded=false;

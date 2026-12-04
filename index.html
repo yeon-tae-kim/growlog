@@ -8473,8 +8473,9 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 </div>
 <div class="card notice hide" id="feeNotice" style="margin-bottom:16px">
 <div class="row between">
-<div><strong>💳 추가비용 입금 안내</strong><div><span id="parentFeeProgram"></span> · <b id="parentFeeItem"></b></div><div style="margin-top:5px"><b>금액: <span id="parentFeeAmount">0원</span></b></div><div class="muted" style="margin-top:5px">입금자명: <b id="parentFeeDepositor"></b></div></div>
+<div><strong>💳 비용 입금 안내</strong><div><span id="parentFeeProgram"></span> · <b id="parentFeeItem"></b></div><div style="margin-top:5px"><b>금액: <span id="parentFeeAmount">0원</span></b></div><div class="muted" style="margin-top:5px">입금자명: <b id="parentFeeDepositor"></b></div></div>
 <button class="btn small sec" onclick="copyName()">입금자명 복사</button>
+</div><div style="margin-top:10px;overflow-wrap:anywhere"><b>신한은행 110-228-159665 김연태(Rall_Edu)</b><div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="btn small sec" type="button" onclick="copyFeeAccount()">계좌번호 복사</button><button class="btn small sec" type="button" onclick="copyFeeDetails()">입금정보 전체 복사</button></div>
 </div>
 </div>
 <div class="card hide" id="parentAbsentNotice" style="margin-bottom:16px">
@@ -8621,6 +8622,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <button id="teacherInquiryTab" onclick="showTeacherPanel('inquiries')" type="button">학부모 문의 <span class="badge warn" id="teacherUnreadCount" style="margin-left:4px">1</span></button>
 <button id="teacherParentInfoTab" onclick="showTeacherPanel('parentinfo')" type="button">학부모 정보</button>
 <button id="teacherMultiTab" onclick="showTeacherPanel('multi')" type="button">수강생 관리</button>
+<button id="teacherFeeTab" onclick="showTeacherPanel('fees')" type="button">블럭키트 대여비</button>
 <button id="teacherJoinTab" onclick="showTeacherPanel('join')" type="button">가입링크</button>
 </div>
 <div class="teacher-panel on" id="teacherRecordsPanel">
@@ -8860,6 +8862,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="card"><div class="prod-empty">수강생 정보를 불러오는 중입니다.</div></div>
 </div>
 </div>
+<div class="teacher-panel" id="teacherFeePanel"><div class="hero"><div><h1>블럭키트 대여비 관리</h1><p>담당 운영반의 입금 및 노출 여부를 관리합니다. 금액은 관리자만 수정할 수 있습니다.</p></div></div><div class="card"><div class="row between"><span id="teacherFeeSummary" aria-live="polite"></span><button class="btn ghost small" type="button" onclick="refreshTeacherFees()">새로고침</button></div><div id="teacherFeeList"></div></div></div>
 <div class="teacher-panel" id="teacherJoinPanel">
 <div class="hero"><div><span class="badge">가입링크</span><h1>내 담당 반 가입링크</h1><p>현재 담당하는 정규 수업반의 가입링크와 QR을 학부모님께 전달할 수 있어요. 기존 회원은 다시 가입하지 않아도 됩니다.</p></div></div>
 <div class="card"><div class="join-manager-head"><span id="teacherJoinSummary" aria-live="polite">담당 반 확인 중…</span><button class="btn ghost small" type="button" onclick="refreshTeacherJoinManager()">새로고침</button></div><div id="teacherJoinList"></div></div></div>
@@ -8868,7 +8871,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="hero"><div><span class="badge">관리자</span><h1>Growlog 운영 대시보드</h1><p>회원 · 수업 · 비용 · 성장기록 · 학부모 문의 관리</p></div></div>
 <div class="grid three" style="margin-bottom:16px"><div class="stat"><b id="prodAdminTodayCount">0</b><span>오늘 수업</span></div><div class="stat"><b id="prodAdminTodayRate">0%</b><span>기록 완료율</span></div><div class="stat"><b id="prodAdminUnreadCount">0</b><span>미확인 문의</span></div></div>
 <div class="card">
-<div class="mobile-hint">메뉴를 좌우로 밀어서 더 볼 수 있어요.</div><div class="tabs"><button class="tabbtn on" data-tab="classes">센터 관리</button><button class="tabbtn" data-tab="joinmanager">가입링크 관리</button><button class="tabbtn" data-tab="adminphotos">전체 수업 사진</button><button class="tabbtn" data-tab="recordcheck">강사 기록 점검</button><button class="tabbtn" data-tab="monthly">월간 기록 현황</button><button class="tabbtn" data-tab="members">회원 관리</button><button class="tabbtn" data-tab="loginstats">로그인 현황</button><button class="tabbtn" data-tab="recoverytest">연결 테스트</button><button class="tabbtn" data-tab="multi">수강생 관리</button><button class="tabbtn" data-tab="fees">추가 비용</button><button class="tabbtn" data-tab="surveys">설문 결과</button><button class="tabbtn" data-tab="versionarchive">버전 보관소</button><button class="tabbtn" data-tab="feedback">학부모 문의</button></div>
+<div class="mobile-hint">메뉴를 좌우로 밀어서 더 볼 수 있어요.</div><div class="tabs"><button class="tabbtn on" data-tab="classes">센터 관리</button><button class="tabbtn" data-tab="joinmanager">가입링크 관리</button><button class="tabbtn" data-tab="adminphotos">전체 수업 사진</button><button class="tabbtn" data-tab="recordcheck">강사 기록 점검</button><button class="tabbtn" data-tab="monthly">월간 기록 현황</button><button class="tabbtn" data-tab="members">회원 관리</button><button class="tabbtn" data-tab="loginstats">로그인 현황</button><button class="tabbtn" data-tab="recoverytest">연결 테스트</button><button class="tabbtn" data-tab="multi">수강생 관리</button><button class="tabbtn" data-tab="fees">블럭키트 대여비</button><button class="tabbtn" data-tab="surveys">설문 결과</button><button class="tabbtn" data-tab="versionarchive">버전 보관소</button><button class="tabbtn" data-tab="feedback">학부모 문의</button></div>
 
 <div class="panel" id="versionarchive">
   <div class="version-archive-head">
@@ -9433,7 +9436,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 </div>
 <div class="panel" id="fees">
 <div class="admin-section-toolbar">
-<div><h2>추가 비용 관리</h2><span class="muted">학생·프로그램에 맞는 비용항목이 학부모 페이지에 표시됩니다.</span></div>
+<div><h2>블럭키트 대여비 관리</h2><p class="muted">기존 기타 프로그램 비용도 유지됩니다.</p><span class="muted">학생·프로그램에 맞는 비용항목이 학부모 페이지에 표시됩니다.</span></div>
 <div class="admin-center-filter admin-dual-filter">
 <div class="admin-filter-item">
 <label for="adminFeeCenterFilter">센터</label>
@@ -9827,6 +9830,10 @@ function showTeacherPanel(panel){
   const parentinfo=panel==="parentinfo";
   const multi=panel==="multi";
   const join=panel==="join";
+  const fees=panel==="fees";
+  document.getElementById("teacherFeePanel")?.classList.toggle("on",fees);
+  document.getElementById("teacherFeeTab")?.classList.toggle("on",fees);
+  if(fees && window.refreshTeacherFees) window.refreshTeacherFees();
 
   document.getElementById("teacherRecordsPanel")?.classList.toggle("on",records);
   document.getElementById("teacherInquiriesPanel")?.classList.toggle("on",inquiries);
@@ -11539,7 +11546,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=109"></script>
+<script src="./app.js?v=111"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
