@@ -5310,6 +5310,7 @@ body.auth-modal-open .toast.show{
 #parentMemberTable td:nth-child(1),
 #parentMemberTable td:nth-child(3),
 #teacherMemberTable td:nth-child(1),
+#teacherFeeTable td:nth-child(1),
 #adminFeeTable td:nth-child(1){
   white-space:nowrap!important;
   word-break:keep-all!important;
@@ -8862,7 +8863,29 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="card"><div class="prod-empty">수강생 정보를 불러오는 중입니다.</div></div>
 </div>
 </div>
-<div class="teacher-panel" id="teacherFeePanel"><div class="hero"><div><h1>블럭키트 대여비 관리</h1><p>담당 운영반의 입금 및 노출 여부를 관리합니다. 금액은 관리자만 수정할 수 있습니다.</p></div></div><div class="card"><div class="row between"><span id="teacherFeeSummary" aria-live="polite"></span><button class="btn ghost small" type="button" onclick="refreshTeacherFees()">새로고침</button></div><div id="teacherFeeList"></div></div></div>
+<div class="teacher-panel" id="teacherFeePanel">
+<div class="admin-section-toolbar">
+<div><h2>블럭키트 대여비 관리</h2><p class="muted">담당 운영반의 대여비 금액, 노출 및 입금 상태를 관리합니다.</p><span class="muted"><span id="teacherFeeSummary" aria-live="polite"></span> <button class="btn ghost small" type="button" onclick="refreshTeacherFees()">새로고침</button></span></div>
+<div class="admin-center-filter admin-dual-filter">
+<div class="admin-filter-item">
+<label for="teacherFeeCenterFilter">센터</label>
+<select id="teacherFeeCenterFilter" onchange="filterTeacherFees()"><option value="">전체 센터</option></select>
+</div>
+<div class="admin-filter-item">
+<label for="teacherFeeProgramFilter">프로그램</label>
+<select id="teacherFeeProgramFilter" onchange="filterTeacherFees()"><option value="">전체 프로그램</option></select>
+</div>
+<div class="admin-filter-item">
+<label for="teacherFeeTimeFilter">요일/시간</label>
+<select id="teacherFeeTimeFilter" onchange="filterTeacherFees()"><option value="">전체 요일/시간</option></select>
+</div>
+</div>
+</div>
+<table id="teacherFeeTable">
+<thead><tr><th>학생</th><th>센터</th><th>반</th><th>요일/시간</th><th>비용항목</th><th>금액</th><th>노출</th><th>입금</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
 <div class="teacher-panel" id="teacherJoinPanel">
 <div class="hero"><div><span class="badge">가입링크</span><h1>내 담당 반 가입링크</h1><p>현재 담당하는 정규 수업반의 가입링크와 QR을 학부모님께 전달할 수 있어요. 기존 회원은 다시 가입하지 않아도 됩니다.</p></div></div>
 <div class="card"><div class="join-manager-head"><span id="teacherJoinSummary" aria-live="polite">담당 반 확인 중…</span><button class="btn ghost small" type="button" onclick="refreshTeacherJoinManager()">새로고침</button></div><div id="teacherJoinList"></div></div></div>
@@ -11546,7 +11569,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=111"></script>
+<script src="./app.js?v=112"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>

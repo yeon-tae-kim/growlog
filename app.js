@@ -10891,26 +10891,33 @@ module.exports = QRCode;
   window.copyFeeAccount=()=>copyFeeValue("110-228-159665");
   window.copyFeeDetails=()=>copyFeeValue(feeAccount+"\n입금자명: "+($('parentFeeDepositor')?.textContent||"")+"\n금액: "+($('parentFeeAmount')?.textContent||""));
   let teacherFeeRequest=0;
+  window.filterTeacherFees=()=>filterRowsByCenterProgramTime("teacherFeeTable","teacherFeeCenterFilter","teacherFeeProgramFilter","teacherFeeTimeFilter");
   window.refreshTeacherFees=async function(){
-    const root=$("teacherFeeList"), summary=$("teacherFeeSummary");if(!root||!summary)return;
+    const body=q("#teacherFeeTable tbody"), summary=$("teacherFeeSummary");if(!body||!summary)return;
     const request=++teacherFeeRequest, viewer=profile?.id, owner=profile?.role==="teacher"?viewer:profile?.role==="admin"?activeTeacherProfile?.id:null;
-    root.replaceChildren();summary.textContent="조회 중…";
+    body.replaceChildren();summary.textContent="조회 중…";
     const current=()=>request===teacherFeeRequest&&viewer===profile?.id&&owner===(profile?.role==="teacher"?profile.id:profile?.role==="admin"?activeTeacherProfile?.id:null);
     if(!owner){summary.textContent="담당 강사를 확인할 수 없습니다.";return;}
     try{
       const {data,error}=await db.rpc("growlog_v111_list_fees",{p_teacher:owner});if(error)throw error;if(!current())return;
-      const rows=data||[];summary.textContent=`대상 ${rows.length}명(수강반 기준) · 입금완료 ${rows.filter(f=>f.paid).length}건`;
-      if(!rows.length){root.textContent="등록된 대여비 대상이 없습니다. 관리자에게 확인해주세요.";return;}
+      const rows=(data||[]).map(f=>({...f,classLabel:classLabelForAdmin(f),schedule:classScheduleForAdmin({...f,class_time:f.time})}));
+      const summarize=()=>summary.textContent=`비용 ${rows.length}건 · 입금완료 ${rows.filter(f=>f.paid).length}건`;
+      summarize();
       for(const f of rows){
-        const card=document.createElement("div");card.className="record";card.style.marginTop="10px";
-        card.innerHTML=`<b>${escape(f.name||"")}</b><div class="muted">${escape(f.center||"")} · ${escape(f.program||"")} · ${escape(f.weekday||"")} ${escape(String(f.time||"").slice(0,5))} · ${escape(f.term||"")}</div><div style="margin:8px 0">블럭키트 대여비: <b>${escape(money(f.amount))}</b></div>`;
-        const actions=document.createElement("div");actions.className="row";actions.style.flexWrap="wrap";
-        const vis=document.createElement("button"),paid=document.createElement("button");vis.type=paid.type="button";vis.className=paid.className="btn small ghost";
-        const draw=()=>{vis.textContent=f.visible?"노출 중 · 숨기기":"미노출 · 노출하기";paid.textContent=f.paid?"입금완료 · 취소":"미입금 · 입금확인";paid.classList.toggle("ghost",!!f.paid);};draw();
-        const change=async(field)=>{if(!current())return;const next=!f[field];if(field==="paid"&&!confirm(next?"실제 입금을 확인하셨나요?":"입금완료를 취소할까요?"))return;vis.disabled=paid.disabled=true;try{const {data,error}=await db.rpc("growlog_v111_set_fee",{p_id:f.id,p_field:field,p_value:next});if(error)throw error;if(!current())return;Object.assign(f,data);draw();summary.textContent=`대상 ${rows.length}명(수강반 기준) · 입금완료 ${rows.filter(x=>x.paid).length}건`;notify("저장했습니다.");}catch(e){if(current())notify("저장 실패: "+e.message);}finally{vis.disabled=paid.disabled=false;}};
-        vis.onclick=()=>change("visible");paid.onclick=()=>change("paid");actions.append(vis,paid);card.append(actions);root.append(card);
+        const tr=document.createElement("tr");tr.dataset.center=f.center||"미지정";tr.dataset.program=f.program||"미지정";tr.dataset.time=f.schedule;
+        tr.innerHTML=`<td>${escape(f.name||"")}</td><td>${escape(tr.dataset.center)}</td><td>${escape(f.classLabel)}</td><td>${escape(f.schedule)}</td><td>${escape(f.item||"블럭키트 대여비")}</td><td><div class="fee-amount-editor"><input class="fee-amount-input" inputmode="numeric" value="${Number(f.amount||0).toLocaleString("ko-KR")}"><span>원</span></div></td><td><input class="switch" id="teacher-fee-vis-${escape(f.id)}" type="checkbox" ${f.visible?"checked":""}><label for="teacher-fee-vis-${escape(f.id)}" class="toggle"></label></td><td><button type="button" class="btn small ${f.paid?"ghost":""}">${f.paid?"완료":"입금확인"}</button></td>`;
+        const amount=q(".fee-amount-input",tr), vis=q("input.switch",tr), paid=q("button",tr);
+        const draw=()=>{amount.value=Number(f.amount||0).toLocaleString("ko-KR");vis.checked=!!f.visible;paid.textContent=f.paid?"완료":"입금확인";paid.classList.toggle("ghost",!!f.paid);};
+        const change=async(field,next)=>{if(!current())return;amount.disabled=vis.disabled=paid.disabled=true;try{
+          const {data,error}=field==="amount"?await db.rpc("growlog_v112_set_fee_amount",{p_id:f.id,p_amount:next}):await db.rpc("growlog_v111_set_fee",{p_id:f.id,p_field:field,p_value:next});
+          if(error)throw error;if(!current())return;Object.assign(f,data);summarize();notify("저장했습니다.");
+        }catch(e){if(current())notify("저장 실패: "+e.message);}finally{draw();amount.disabled=vis.disabled=paid.disabled=false;}};
+        amount.onchange=()=>{const raw=amount.value.replace(/[,\s]/g,"");const n=Number(raw);if(!/^\d+$/.test(raw)||!Number.isSafeInteger(n)||n>2147483647){draw();notify("0원 이상의 올바른 금액을 입력해주세요.");return;}if(n===Number(f.amount||0)){draw();return;}if(f.paid&&!confirm("입금완료된 금액을 수정할까요? 입금완료 상태는 유지됩니다.")){draw();return;}change("amount",n);};
+        vis.onchange=()=>change("visible",vis.checked);paid.onclick=()=>{if(confirm(f.paid?"입금완료를 취소할까요?":"실제 입금을 확인하셨나요?"))change("paid",!f.paid);};body.append(tr);
       }
-    }catch(e){if(current())summary.textContent="조회 실패: "+e.message+" (V111 SQL 적용 여부 확인)";}
+      setFilterOptions("teacherFeeCenterFilter",rows.map(x=>x.center||"미지정"),"전체 센터");window.filterTeacherFees();prepareResponsiveTables();
+      if(!rows.length)summary.textContent="등록된 대여비 대상이 없습니다. 관리자에게 확인해주세요.";
+    }catch(e){if(current())summary.textContent="조회 실패: "+e.message+" (V112 SQL 적용 여부 확인)";}
   };
   async function ensureFees(){
     const {data:enrs,error}=await db.from("enrollments")
