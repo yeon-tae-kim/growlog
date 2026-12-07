@@ -6605,6 +6605,61 @@
     });
   }
 
+  // v114: 초과 선택 시 원본 File 객체를 유지하고 앱 안에서만 선택을 줄입니다.
+  function trimTeacherUploadSelection(files){
+    return new Promise(resolve=>{
+      const dialog=document.createElement("dialog");
+      dialog.setAttribute("aria-label","업로드 사진·동영상 선택 조정");
+      dialog.style.cssText="width:min(94vw,560px);max-height:85vh;max-height:85dvh;box-sizing:border-box;border:1px solid #ddd;border-radius:16px;padding:16px;color:#222;background:#fff;overflow:auto;";
+      const heading=document.createElement("h3"); heading.textContent="한 번에 최대 30개까지 올릴 수 있어요.";
+      const count=document.createElement("p"); count.setAttribute("aria-live","polite");
+      const help=document.createElement("p"); help.textContent="선택한 사진·동영상은 그대로 유지됩니다. 제외할 항목의 체크를 해제해주세요.";
+      const grid=document.createElement("div"); grid.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;";
+      const footer=document.createElement("div"); footer.style.cssText="position:sticky;bottom:0;background:white;display:flex;gap:8px;padding:12px 0 0;";
+      const cancel=document.createElement("button"), submit=document.createElement("button");
+      cancel.type=submit.type="button"; cancel.textContent="취소";
+      cancel.style.cssText="flex:1;padding:12px;border:1px solid #ccc;border-radius:10px;background:white;color:#333;";
+      submit.style.cssText="flex:2;padding:12px;border:0;border-radius:10px;background:#357a55;color:white;font-weight:bold;";
+      const chosen=files.map(()=>true), urls=[];
+      let finished=false;
+      function refresh(){
+        const n=chosen.filter(Boolean).length;
+        count.textContent=n>30?`현재 ${n}개 선택 · ${n-30}개를 줄여주세요.`:`현재 ${n}/30개 선택`;
+        count.style.color=n>30?"#b42318":"#357a55";
+        submit.disabled=n>30||n===0; submit.style.opacity=submit.disabled?"0.45":"1";
+        submit.textContent=`${n}개 업로드`;
+      }
+      function finish(result){
+        if(finished)return; finished=true;
+        if(dialog.open && typeof dialog.close==="function")dialog.close();
+        dialog.remove(); urls.forEach(url=>URL.revokeObjectURL(url)); resolve(result);
+      }
+      files.forEach((file,i)=>{
+        const label=document.createElement("label"); label.style.cssText="display:flex;flex-direction:column;gap:4px;border:1px solid #ddd;border-radius:8px;padding:5px;min-width:0;cursor:pointer;";
+        const image=document.createElement("img");
+        if(!isVideoMedia(file)){
+          const url=URL.createObjectURL(file); urls.push(url); image.src=url; image.alt="사진 "+(i+1); image.loading="lazy";
+          image.style.cssText="width:100%;aspect-ratio:1;object-fit:cover;border-radius:5px;"; label.append(image);
+        }else{
+          const video=document.createElement("div"); video.textContent="▶ 동영상"; video.style.cssText="aspect-ratio:1;display:grid;place-items:center;background:#eee;border-radius:5px;"; label.append(video);
+        }
+        const line=document.createElement("span"); line.style.cssText="display:flex;align-items:center;gap:4px;font-size:12px;";
+        const check=document.createElement("input"); check.type="checkbox"; check.checked=true; check.setAttribute("aria-label",`${i+1}번 ${file.name} 선택`);
+        check.style.cssText="width:18px;height:18px;flex:none;";
+        const name=document.createElement("span"); name.textContent=`${i+1}. ${file.name}`; name.style.cssText="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+        line.append(check,name); label.append(line); grid.append(label);
+        check.onchange=()=>{chosen[i]=check.checked;label.style.opacity=check.checked?"1":"0.45";refresh();};
+      });
+      cancel.onclick=()=>finish(null);
+      submit.onclick=()=>{const result=files.filter((_,i)=>chosen[i]);if(result.length&&result.length<=30)finish(result);};
+      dialog.addEventListener("cancel",e=>{e.preventDefault();finish(null);});
+      dialog.addEventListener("close",()=>finish(null));
+      footer.append(cancel,submit); dialog.append(heading,count,help,grid,footer); document.body.append(dialog);refresh();
+      if(typeof dialog.showModal==="function")dialog.showModal();
+      else{dialog.setAttribute("open","");dialog.style.cssText+=";position:fixed;z-index:2147483647;inset:5vh auto auto 50%;transform:translateX(-50%);box-shadow:0 0 0 100vmax rgba(0,0,0,.5);";}
+    });
+  }
+
   function bindBulkUpload(){
     const old=$("bulk");
     if(!old||old.dataset.prodBound==="1")return;
@@ -6617,21 +6672,31 @@
     fresh.onchange=async e=>{
       const selected=[...e.target.files];
       const allowed=selected.filter(file=>String(file.type||"").startsWith("image/") || String(file.type||"").startsWith("video/"));
-      const files=allowed.slice(0,30);
+      if(!selected.length)return;
       if(selected.length!==allowed.length)notify("사진 또는 동영상 파일만 올릴 수 있어요.");
-      if(allowed.length>30)notify(`사진·동영상은 합쳐서 한 번에 최대 30개까지 올릴 수 있어요. 선택한 ${allowed.length}개 중 앞의 30개를 업로드합니다.`);
-
       if(activeClass?.status==="종료"){
         e.target.value="";
         return notify("종료된 수업은 이전 기록 열람만 가능합니다.");
       }
-
+      const originalClassId=activeClass?.id;
+      const originalDate=$("teacherLessonDateSelect")?.value || activeLessonDate || "";
+      const originalUserId=session?.user?.id;
+      let files=allowed;
+      if(allowed.length>30){
+        fresh.disabled=true;
+        try{files=await trimTeacherUploadSelection(allowed);}
+        finally{fresh.disabled=false;}
+        if(!files){e.target.value="";return;}
+      }
+      if(!files.length){e.target.value="";return;}
+      if(activeClass?.id!==originalClassId || ($("teacherLessonDateSelect")?.value || activeLessonDate || "")!==originalDate || session?.user?.id!==originalUserId || activeClass?.status==="종료"){
+        e.target.value="";return notify("수업 또는 날짜가 변경되었어요. 다시 선택해주세요.");
+      }
       const uploadDate=await getTeacherPhotoUploadDate();
-      if(!files.length||!activeClass||!uploadDate){
+      if(!activeClass||!uploadDate||activeClass.id!==originalClassId||session?.user?.id!==originalUserId){
         e.target.value="";
         return notify("선택된 수업 날짜를 확인해주세요.");
       }
-
       const classId=activeClass.id;
       const localPreviewUrls=[];
       const optimisticPhotos=files.map((file,index)=>{
