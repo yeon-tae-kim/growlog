@@ -2801,7 +2801,7 @@
     if (!children.length){
       activeChild=null;
       renderParentEmpty("연결된 아이가 없습니다.");
-      showParentRecoveryForm();
+      await showParentRecoveryForm();
       return;
     }
     activeChild = children[0];
@@ -2911,7 +2911,7 @@
     q("select",box).onchange=e=>onChange(e.target.value);
   }
 
-  function showParentRecoveryForm(){
+  async function showParentRecoveryForm(){
     if(profile?.role!=="parent" || !session?.user)return;
     const course=$("parentCourseCard");if(!course)return;
     $("parentSelfRecovery")?.remove();
@@ -2920,7 +2920,8 @@
     panel.innerHTML=`<h3>우리 아이 연결하기</h3><p>다시 회원가입하지 않아도 됩니다. 기존 가입 정보 또는 수업 QR로 연결을 마무리해주세요.</p>
       <label for="selfRecName">아이 이름</label><input id="selfRecName" autocomplete="off" style="width:100%">
       <label for="selfRecBirth">생년월일</label><input id="selfRecBirth" type="date" style="width:100%">
-      <label for="selfRecCode">수업 가입코드 또는 QR 주소</label><input id="selfRecCode" autocomplete="off" style="width:100%" placeholder="담당 강사가 안내한 QR 주소 또는 코드">
+      <label for="selfRecType">수업 유형</label><select id="selfRecType"><option value="class">정규수업</option><option value="trial">일일특강</option></select>
+      <div id="selfRecCodeWrap" style="display:grid;gap:8px"><label for="selfRecCode">수업 가입코드 또는 QR 주소</label><input id="selfRecCode" autocomplete="off" style="width:100%" placeholder="담당 강사가 안내한 QR 주소 또는 코드"></div><p id="selfRecTrialHint" class="hide">일일특강은 아이 연결 후 참여한 특강을 선택해주세요. 가입코드는 따로 입력하지 않아도 됩니다.</p>
       <button type="button" class="btn" id="selfRecSave">우리 아이 연결하기</button><p id="selfRecStatus" role="status"></p>`;
     course.appendChild(panel);
     const email=String(session.user.email||"").toLowerCase(), local=readPendingParentRegistration(), remote=session.user.user_metadata?.growlog_pending_registration;
@@ -2928,21 +2929,38 @@
     if(pending && String(pending.email||"").toLowerCase()===email){$("selfRecName").value=pending.child||"";$("selfRecBirth").value=pending.birth||"";}
     $("selfRecCode").value=(recoveryTestFrameMode?String(window.growlogTestFrameCode||""):"") || joinCodeFromUrl() || (pending && String(pending.email||"").toLowerCase()===email?pending.joinCode||"":"");
     if(recoveryTestFrameMode&&window.growlogTestExpected){$("selfRecName").value=window.growlogTestExpected.child;$("selfRecBirth").value=window.growlogTestExpected.birth;}
+    const sharedTrialCode="0ce619384fa4";
+    const recoveryCode=$("selfRecCode"), recoveryType=$("selfRecType");
+    const initialCode=recoveryCode.value;
+    const pendingMatches=!!pending && String(pending.email||"").toLowerCase()===email;
+    let regularCode=initialCode;
+    const setRecoveryType=(type)=>{
+      recoveryType.value=type;
+      const trial=type==="trial";
+      $("selfRecCodeWrap").classList.toggle("hide",trial);
+      $("selfRecTrialHint").classList.toggle("hide",!trial);
+      recoveryCode.value=trial?sharedTrialCode:regularCode;
+      if($("parentHeroTitle"))$("parentHeroTitle").textContent=trial?"일일특강 · 우리 아이 연결하기":"연결된 아이가 없습니다.";
+    };
+    const isTrialRecovery=!recoveryTestFrameMode && (initialCode.toLowerCase()===sharedTrialCode || (pendingMatches && pending.joinType==="trial") || (initialCode ? await isTrialJoinCode(initialCode) : hasTrialEntrySession()));
+    if(isTrialRecovery){regularCode="";setRecoveryType("trial");}
+    recoveryType.onchange=()=>{if(recoveryType.value==="trial")regularCode=recoveryCode.value;setRecoveryType(recoveryType.value);};
+    if(recoveryTestFrameMode)recoveryType.disabled=true;
     $("selfRecSave").onclick=async()=>{
-      const child=$("selfRecName").value.trim(),birth=$("selfRecBirth").value;let joinCode=$("selfRecCode").value.trim();
+      const child=$("selfRecName").value.trim(),birth=$("selfRecBirth").value;let joinCode=recoveryType.value==="trial"?sharedTrialCode:$("selfRecCode").value.trim();
       if(/^https?:\/\//i.test(joinCode)){try{const u=new URL(joinCode);if(u.origin!==location.origin)throw Error();joinCode=String(u.searchParams.get("join")||"").trim();}catch(_){joinCode="";}}
       if(!child||!birth||!joinCode)return notify("아이 이름, 생년월일, 수업 가입코드를 확인해주세요.");
       if(recoveryTestFrameMode){const expected=window.growlogTestExpected;if(!expected||child!==expected.child||birth!==expected.birth||joinCode!==expected.code)return notify("안내된 테스트 아이 이름·생년월일·가입코드만 입력해주세요.");}
-      const btn=$("selfRecSave"),status=$("selfRecStatus");btn.disabled=true;status.textContent="연결 확인 중...";
+      const btn=$("selfRecSave"),status=$("selfRecStatus");btn.disabled=true;recoveryType.disabled=true;status.textContent="연결 확인 중...";
       try{
-        const fresh={guardian:profile.name||session.user.user_metadata?.guardian_name||"",phone:profile.phone||session.user.user_metadata?.phone||"",email,child,birth,joinCode,joinType:await isTrialJoinCode(joinCode)?"trial":"class"};
+        const fresh={guardian:profile.name||session.user.user_metadata?.guardian_name||"",phone:profile.phone||session.user.user_metadata?.phone||"",email,child,birth,joinCode,joinType:recoveryType.value==="trial" || await isTrialJoinCode(joinCode)?"trial":"class"};
         savePendingParentRegistration(fresh);
         const {data,error}=await db.auth.updateUser({data:{growlog_pending_registration:fresh}});if(error)throw error;
         if(data?.user)session.user=data.user;
         if(!await finishPendingParentRegistration())throw new Error("가입 정보 연결을 확인하지 못했습니다.");
         await loadParentDashboard();notify("아이 연결이 완료되었습니다.");
         if(recoveryTestFrameMode)window.parent.postMessage({type:"growlog-test-linked"},location.origin);
-      }catch(e){status.textContent="연결 실패: "+(e?.message||e)+". 담당 강사에게 문의해주세요.";btn.disabled=false;}
+      }catch(e){status.textContent="연결 실패: "+(e?.message||e)+". 담당 강사에게 문의해주세요.";btn.disabled=false;recoveryType.disabled=recoveryTestFrameMode;}
     };
   }
 
