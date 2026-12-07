@@ -1273,7 +1273,7 @@
 
     // 정규수업 QR은 기존처럼 반에 바로 연결합니다.
     // 일일특강 공용 QR은 특정 반에 연결하지 않고 일일특강 탭만 바로 엽니다.
-    if(profile.role==="parent" && joinCodeFromUrl()){
+    if(profile.role==="parent" && joinCodeFromUrl() && !session.user.user_metadata?.growlog_pending_registration && !(readPendingParentRegistration()?.email?.toLowerCase()===String(session.user.email||"").toLowerCase())){
       const code=joinCodeFromUrl();
       const trialCode=await isTrialJoinCode(code);
       if(trialCode){
@@ -2174,7 +2174,15 @@
         return;
       }
 
-      if(!await finishPendingParentRegistration())throw new Error("가입 정보가 누락되었습니다. 기존 계정으로 로그인 후 관리자에게 연결을 요청해주세요.");
+      try{
+        if(!await finishPendingParentRegistration())throw new Error("가입 정보 연결을 확인하지 못했습니다.");
+      }catch(linkError){
+        $("signupMessage")?.classList.add("show");
+        if($("signupMessage"))$("signupMessage").textContent="계정은 생성되었지만 아이 연결이 완료되지 않았습니다. 다시 가입하지 말고 기존 계정으로 로그인하여 연결을 이어서 진행해주세요. "+String(linkError?.message||"");
+        if($("parentPhone"))$("parentPhone").value=email;
+        notify("계정 생성 완료 · 아이 연결 미완료. 기존 계정으로 로그인해주세요.");
+        await routeAuthenticated();return;
+      }
       profile = await getProfile(session.user.id);
       $("signupMessage")?.classList.add("show");
       await routeAuthenticated();
@@ -7983,9 +7991,37 @@
   window.refreshAdminTrialSurveys=renderAdminSurveys;
 
   // ---------- Admin ----------
+  let unlinkedV115Busy=false;
+  async function refreshAdminUnlinkedV115(){
+    if(profile?.role!=="admin" || !profile.active || !session?.user || $("admin")?.classList.contains("hide") || unlinkedV115Busy)return;
+    const root=$("adminUnlinkedV115"), status=$("adminUnlinkedStatusV115"), list=$("adminUnlinkedListV115");
+    if(!root||!status||!list)return;
+    unlinkedV115Busy=true;
+    try{
+      const {data,error}=await db.rpc("admin_unlinked_parents_v115");if(error)throw error;
+      if(profile?.role!=="admin" || !session?.user)return;
+      const rows=data||[];
+      root.style.borderColor=rows.length?"#e5a4a4":"#c5e2d2";
+      status.textContent=rows.length?`아이 미연결 학부모 ${rows.length}명 · 확인 및 복구 필요`:`아이 미연결 학부모 0명`;
+      status.style.color=rows.length?"#a62a2a":"#237344";
+      list.replaceChildren();
+      for(const r of rows){
+        const line=document.createElement("div");line.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #eee";
+        const label=document.createElement("span");label.style.flex="1";label.textContent=`${r.parent_name||"이름 미등록"} · ${formatAdminLoginDate(r.signup_at)} · ${r.pending_kind==="trial"?"일일특강":r.pending_kind==="class"?"정규수업":"가입 정보 확인 필요"}`;
+        const btn=document.createElement("button");btn.type="button";btn.className="btn ghost small";btn.textContent="연결 확인·복구";btn.onclick=()=>openAdminRecovery({id:r.parent_id,name:r.parent_name});
+        line.append(label,btn);list.append(line);
+      }
+      $("adminUnlinkedUpdatedV115").textContent="갱신: "+new Date().toLocaleTimeString("ko-KR");
+    }catch(e){status.textContent="미연결 현황 조회 실패 · 새로고침해주세요.";status.style.color="#a62a2a";$("adminUnlinkedUpdatedV115").textContent="";console.warn("unlinked dashboard",e?.message||e);}
+    finally{unlinkedV115Busy=false;}
+  }
+  window.refreshAdminUnlinkedV115=refreshAdminUnlinkedV115;
+  if(!recoveryTestFrameMode)window.setInterval(()=>{if(!document.hidden)void refreshAdminUnlinkedV115();},60000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)void refreshAdminUnlinkedV115();});
   async function loadAdminDashboard(){
     $("adminLessonVideos")?.remove();
     void renderAdminLessonVideos();
+    void refreshAdminUnlinkedV115();
     try{
       await autoClosePastUnrecordedAttendance();
     }catch(e){
@@ -10542,6 +10578,7 @@ module.exports = QRCode;
         if(!data?.verified)throw new Error("저장 검증에 실패했습니다.");
         notify("학부모·아이·수업 연결 저장 및 검증 완료");dlg.close();
         if($("loginstats")?.classList.contains("on")||account.email)await renderAdminParentLoginStats();else await renderAdminMembers();
+        void refreshAdminUnlinkedV115();
       }catch(e){status.textContent="복구 실패: "+(e?.message||e);save.disabled=false;}
     };
   }

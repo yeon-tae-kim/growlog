@@ -8900,6 +8900,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <section class="role hide" id="admin">
 <div class="hero"><div><span class="badge">관리자</span><h1>Growlog 운영 대시보드</h1><p>회원 · 수업 · 비용 · 성장기록 · 학부모 문의 관리</p></div></div>
 <div class="grid three" style="margin-bottom:16px"><div class="stat"><b id="prodAdminTodayCount">0</b><span>오늘 수업</span></div><div class="stat"><b id="prodAdminTodayRate">0%</b><span>기록 완료율</span></div><div class="stat"><b id="prodAdminUnreadCount">0</b><span>미확인 문의</span></div></div>
+<div id="adminUnlinkedV115" class="card" style="border:1px solid #ddd;margin-bottom:16px;padding:14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="adminUnlinkedStatusV115" role="status" style="flex:1">아이 미연결 학부모 확인 중…</strong><button type="button" class="btn ghost small" onclick="refreshAdminUnlinkedV115()">새로고침</button></div><details style="margin-top:8px"><summary>미연결 목록 및 연결 복구</summary><p class="muted">특강에서 아이만 등록된 정상 계정은 제외합니다. 보호자 확인 후 연결해주세요.</p><div id="adminUnlinkedListV115"></div></details><small id="adminUnlinkedUpdatedV115" class="muted"></small></div>
 <div class="card">
 <div class="mobile-hint">메뉴를 좌우로 밀어서 더 볼 수 있어요.</div><div class="tabs"><button class="tabbtn on" data-tab="classes">센터 관리</button><button class="tabbtn" data-tab="joinmanager">가입링크 관리</button><button class="tabbtn" data-tab="adminphotos">전체 수업 사진</button><button class="tabbtn" data-tab="recordcheck">강사 기록 점검</button><button class="tabbtn" data-tab="monthly">월간 기록 현황</button><button class="tabbtn" data-tab="members">회원 관리</button><button class="tabbtn" data-tab="loginstats">로그인 현황</button><button class="tabbtn" data-tab="recoverytest">연결 테스트</button><button class="tabbtn" data-tab="multi">수강생 관리</button><button class="tabbtn" data-tab="fees">블럭키트 대여비</button><button class="tabbtn" data-tab="surveys">설문 결과</button><button class="tabbtn" data-tab="versionarchive">버전 보관소</button><button class="tabbtn" data-tab="feedback">학부모 문의</button></div>
 
@@ -11576,7 +11577,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=114"></script>
+<script src="./app.js?v=115"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
