@@ -8625,6 +8625,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <button id="teacherMultiTab" onclick="showTeacherPanel('multi')" type="button">수강생 관리</button>
 <button id="teacherFeeTab" onclick="showTeacherPanel('fees')" type="button">블럭키트 대여비</button>
 <button id="teacherJoinTab" onclick="showTeacherPanel('join')" type="button">가입링크</button>
+<button id="teacherRoster117Tab" onclick="showTeacherPanel('roster117')" type="button">수강생 명부</button>
 </div>
 <div class="teacher-panel on" id="teacherRecordsPanel">
 <div class="teacher-class-select" id="teacherClassSelectView">
@@ -8896,6 +8897,11 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="teacher-panel" id="teacherJoinPanel">
 <div class="hero"><div><span class="badge">가입링크</span><h1>내 담당 반 가입링크</h1><p>현재 담당하는 정규 수업반의 가입링크와 QR을 학부모님께 전달할 수 있어요. 기존 회원은 다시 가입하지 않아도 됩니다.</p></div></div>
 <div class="card"><div class="join-manager-head"><span id="teacherJoinSummary" aria-live="polite">담당 반 확인 중…</span><button class="btn ghost small" type="button" onclick="refreshTeacherJoinManager()">새로고침</button></div><div id="teacherJoinList"></div></div></div>
+<div class="teacher-panel" id="teacherRoster117Panel">
+<div class="hero"><div><span class="badge">수강생 명부</span><h1>첫 수업 명부 등록</h1><p>담당 반의 센터 명부를 등록하고 보호자 정보를 확인하세요.</p></div></div>
+<div class="card" style="margin-bottom:12px"><label for="roster117Class">담당 반 · 학기</label><select id="roster117Class" onchange="roster117ChangeClass()" style="width:100%"></select><p id="roster117Status" role="status" aria-live="polite" class="muted"></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" type="button" onclick="refreshRoster117()">새로고침</button></div></div>
+<div class="card" id="roster117Entry"><h2>명부 사진 및 입력</h2><p class="muted">등록 권한을 확인한 명부만 사용하세요. 원본 사진은 서버에 저장하지 않습니다. 인식 결과는 반드시 검수하세요.</p><label for="roster117Photo">명부 사진 촬영 또는 선택</label><input type="file" id="roster117Photo" accept="image/*" onchange="roster117Preview()"/><div><img id="roster117Preview" alt="명부 사진 미리보기" style="display:none;max-width:100%;max-height:360px;object-fit:contain"/></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn ghost" type="button" onclick="roster117OCR()">사진 문자 인식 (지원 기기)</button><button class="btn ghost" type="button" onclick="roster117ClearPhoto()">사진 제거</button></div><label for="roster117Text">인식된 글자 또는 붙여넣기</label><textarea id="roster117Text" rows="4" style="width:100%" placeholder="한 줄에 아이 이름, 보호자 이름, 전화번호 (쉼표 또는 탭 구분)"></textarea><button class="btn ghost small" type="button" onclick="roster117Parse()">입력 표로 변환</button><p class="muted">자동 인식이 지원되지 않으면 휴대폰의 사진 텍스트 복사 또는 직접 입력을 이용하세요. 번호 누락·오인식은 직접 수정해주세요.</p><div id="roster117Draft"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" type="button" onclick="roster117Add()">+ 한 명 추가</button><button class="btn" id="roster117Save" type="button" onclick="roster117Save()">확인한 명부 저장</button></div></div>
+<div class="card" style="margin-top:12px"><h2>저장된 센터 명부 <span id="roster117Count" class="badge">0명</span></h2><p class="muted">별도 명부입니다. 실제 아이 계정 연결이나 수강 등록을 자동으로 변경하지 않습니다.</p><div id="roster117List"></div></div></div>
 </section>
 <section class="role hide" id="admin">
 <div class="hero"><div><span class="badge">관리자</span><h1>Growlog 운영 대시보드</h1><p>회원 · 수업 · 비용 · 성장기록 · 학부모 문의 관리</p></div></div>
@@ -9856,6 +9862,11 @@ function backToTeacherClassSelect(){
 }
 
 function showTeacherPanel(panel){
+  const roster117=panel==="roster117";
+  document.getElementById("teacherRoster117Panel")?.classList.toggle("on",roster117);
+  document.getElementById("teacherRoster117Tab")?.classList.toggle("on",roster117);
+  if(roster117 && window.refreshRoster117) window.refreshRoster117();
+  if(!roster117 && window.roster117Reset) window.roster117Reset();
   const records=panel==="records";
   const inquiries=panel==="inquiries";
   const parentinfo=panel==="parentinfo";
@@ -11577,7 +11588,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=116"></script>
+<script src="./app.js?v=117"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
