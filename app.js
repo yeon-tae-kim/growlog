@@ -7226,6 +7226,13 @@
     }
 
     const rows=data||[];
+    if(rows.length){
+      try{
+        const ids=[...new Set(rows.map(r=>r.source_class_id).filter(Boolean))];
+        const {data:contacts,error:contactError}=await db.from('center_roster_v117').select('class_id,child_id,guardian_name,phone').in('class_id',ids);
+        if(!contactError){const map=new Map();for(const x of contacts||[]){if(x.child_id){const key=x.class_id+'|'+x.child_id;const list=map.get(key)||[];list.push(x);map.set(key,list);}}for(const row of rows){const matches=map.get(row.source_class_id+'|'+row.child_id)||[];if(matches.length){row.parent_name=row.parent_name||matches.map(x=>x.guardian_name).filter(Boolean).join(' / ');row.parent_phone=row.parent_phone||matches.map(x=>x.phone).filter(Boolean).join(' / ');}}}
+      }catch(_){/* original contact view remains available */}
+    }
     root.innerHTML="";
 
     if(!rows.length){
@@ -10548,7 +10555,7 @@ module.exports = QRCode;
     const invalidate=()=>{searched=null;found=[];child.replaceChildren(new Option("먼저 검색해주세요",""));$("recNew").checked=false;};
     $("recSearch").oninput=invalidate;$("recBirth").onchange=invalidate;
     const fillClasses=()=>{cls.replaceChildren(new Option("수업반 선택",""));classes.filter(c=>String(c.centers?.id)===center.value).forEach(c=>cls.add(new Option(`${c.term||""} · ${c.program||""} · ${classScheduleForAdmin(c)} · ${c.status||""}`,c.id)));};
-    center.onchange=fillClasses;
+    center.onchange=()=>{fillClasses();invalidate();};cls.onchange=invalidate;
     try{
       const {data,error}=await db.rpc("admin_recovery_parent_lookup",{p_parent_id:account.id||null,p_email:account.email||null});if(error)throw error;
       target=data;if(!target?.id)throw new Error("학부모 계정을 확인하지 못했습니다.");
@@ -10574,10 +10581,11 @@ module.exports = QRCode;
       const name=$("recSearch").value.trim(),birth=$("recBirth").value;
       if(!name||!birth)return notify("아이 이름과 생년월일을 입력해주세요.");
       invalidate();try{
-        const {data,error}=await db.rpc("admin_recovery_find_children",{p_name:name,p_birth:birth});if(error)throw error;
-        if(name!==$("recSearch").value.trim()||birth!==$("recBirth").value)return;
-        found=data||[];searched={name,birth};child.replaceChildren(new Option(found.length?"아이 선택":"일치하는 기존 아이 없음",""));
-        found.forEach(c=>child.add(new Option(`${c.name} · ${c.birth_date} · ${c.class_labels||"수강반 없음"} · ID ${String(c.id).slice(-8)}`,c.id)));
+        const classId=cls.value;if(!classId)return notify("먼저 센터와 수업반을 선택해주세요.");
+        const {data,error}=await db.rpc("admin_recovery_find_children_v118",{p_name:name,p_birth:birth,p_class_id:classId});if(error)throw error;
+        if(name!==$("recSearch").value.trim()||birth!==$("recBirth").value||classId!==cls.value)return;
+        found=data||[];searched={name,birth,classId};child.replaceChildren(new Option(found.length?"아이 선택":"일치하는 기존 아이 없음",""));
+        found.forEach(c=>child.add(new Option(`${c.name} · ${c.birth_date||"명부 등록 · 생년월일 확인 필요"} · ${c.class_labels||"수강반 없음"} · ID ${String(c.id).slice(-8)}`,c.id)));
         status.textContent=found.length?`${found.length}명 발견. 수강반과 아이 ID를 확인하고 선택하세요.`:"기존 아이가 없습니다. 신규 등록이 필요한 경우에만 체크하세요.";
       }catch(e){status.textContent="아이 검색 실패: "+(e?.message||e);}
     };
@@ -10588,7 +10596,7 @@ module.exports = QRCode;
     }
     save.onclick=async()=>{
       const newChild=$("recNew").checked;
-      if(!target||!cls.value||!searched||searched.name!==$("recSearch").value.trim()||searched.birth!==$("recBirth").value||!$("recConfirm").checked)return notify("반, 아이 검색 결과, 보호자 확인을 모두 확인해주세요.");
+      if(!target||!cls.value||!searched||searched.classId!==cls.value||searched.name!==$("recSearch").value.trim()||searched.birth!==$("recBirth").value||!$("recConfirm").checked)return notify("반, 아이 검색 결과, 보호자 확인을 모두 확인해주세요.");
       if(newChild?found.length>0:!found.some(x=>String(x.id)===child.value))return notify("기존 아이가 있으면 기존 아이를 선택해주세요.");
       const selectedClass=classes.find(c=>String(c.id)===cls.value);
       if(!confirm(`${target.name} · ${target.email}\n${searched.name} · ${searched.birth}\n${selectedClass?.centers?.name} · ${classLabelForAdmin(selectedClass)} · ${classScheduleForAdmin(selectedClass)}\n연결을 저장할까요?`))return;
@@ -12051,7 +12059,7 @@ module.exports = QRCode;
     }
   }
 
-  // V117: separate verified center roster, never creates or links children/accounts.
+  // V118: verified center roster creates class enrollment and a stable child ID before parent signup.
   let r117Owner='',r117Rows=[],r117Draft=[],r117Url='',r117Seq=0,r117Classes=[],r117Busy=false;
   const r117Status=t=>{const el=$("roster117Status");if(el)el.textContent=t;};
   const r117Active=()=>profile?.active!==false&&(profile?.role==='teacher'||profile?.role==='admin');
@@ -12061,18 +12069,48 @@ module.exports = QRCode;
   window.roster117ClearPhoto=()=>{if(r117Url)URL.revokeObjectURL(r117Url);r117Url='';const im=$("roster117Preview");if(im){im.removeAttribute('src');im.style.display='none';}if($("roster117Photo"))$("roster117Photo").value='';};
   function r117ClearDraft(){window.roster117ClearPhoto();r117Draft=[];if($("roster117Text"))$("roster117Text").value='';r117RenderDraft();}
   window.roster117Reset=()=>{r117Seq++;r117Owner='';r117Rows=[];r117Classes=[];r117ClearDraft();if($("roster117List"))$("roster117List").replaceChildren();if($("roster117Count"))$("roster117Count").textContent='0명';if($("roster117Class"))$("roster117Class").replaceChildren();};
-  function r117RenderDraft(){const root=$("roster117Draft");if(!root)return;root.replaceChildren();r117Draft.forEach((d,i)=>{const box=document.createElement('div');box.style.cssText='border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0';const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px';[['child_name','아이 이름'],['guardian_name','보호자 이름'],['phone','전화번호']].forEach(([k,label])=>{const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.type=k==='phone'?'tel':'text';input.maxLength=k==='phone'?20:80;input.value=d[k]||'';input.style.width='100%';input.oninput=()=>d[k]=input.value;l.appendChild(input);row.appendChild(l);});box.appendChild(row);const del=document.createElement('button');del.type='button';del.className='btn ghost small';del.textContent='제외';del.onclick=()=>{r117Draft.splice(i,1);r117RenderDraft();};box.appendChild(del);root.appendChild(box);});}
+  function r117RenderDraft(){const root=$("roster117Draft");if(!root)return;root.replaceChildren();r117Draft.forEach((d,i)=>{const box=document.createElement('div');box.style.cssText='border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0';const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px';[['child_name','아이 이름'],['guardian_name','보호자 이름'],['phone','전화번호'],['birth_date','생년월일 (선택)']].forEach(([k,label])=>{const l=document.createElement('label');l.textContent=label;const input=document.createElement('input');input.type=k==='phone'?'tel':k==='birth_date'?'date':'text';if(k==='birth_date')input.max=localISODate118();input.maxLength=k==='phone'?20:80;input.value=d[k]||'';input.style.width='100%';input.oninput=()=>d[k]=input.value;l.appendChild(input);row.appendChild(l);});box.appendChild(row);const del=document.createElement('button');del.type='button';del.className='btn ghost small';del.textContent='제외';del.onclick=()=>{r117Draft.splice(i,1);r117RenderDraft();};box.appendChild(del);root.appendChild(box);});}
   window.roster117Add=()=>{if(!r117Current())return r117Status('먼저 담당 반을 선택해주세요.');if(r117Draft.length>=100)return r117Status('한 번에 최대 100명까지 등록할 수 있습니다.');r117Draft.push({child_name:'',guardian_name:'',phone:''});r117RenderDraft();};
   window.roster117Preview=()=>{const f=$("roster117Photo")?.files?.[0];if(r117Url)URL.revokeObjectURL(r117Url);r117Url='';const im=$("roster117Preview");im.removeAttribute('src');im.style.display='none';if(!f)return;if(f.size>20*1024*1024||!f.type.startsWith('image/')){window.roster117ClearPhoto();return r117Status('20MB 이하 이미지 파일을 선택해주세요.');}r117Url=URL.createObjectURL(f);im.src=r117Url;im.style.display='block';r117Status('사진이 준비되었습니다. 문자 인식 또는 직접 입력을 선택해주세요.');};
   window.roster117OCR=async()=>{const f=$("roster117Photo")?.files?.[0];if(!f||!r117Url)return r117Status('사진을 먼저 선택해주세요.');if(typeof window.TextDetector!=='function')return r117Status('이 기기는 브라우저 문자 인식을 지원하지 않습니다. 사진 앱의 텍스트 복사 또는 직접 입력을 이용해주세요.');const seq=r117Seq;let bmp;try{r117Status('기기에서 문자를 인식 중입니다…');bmp=await createImageBitmap(f);const blocks=await new window.TextDetector().detect(bmp);if(seq!==r117Seq||!r117Active())return;const text=blocks.sort((a,b)=>(a.boundingBox?.y||0)-(b.boundingBox?.y||0)).map(b=>b.rawValue||'').join('\n');if(!text.trim())return r117Status('문자를 인식하지 못했습니다. 더 선명한 사진 또는 직접 입력을 이용해주세요.');$("roster117Text").value=text;r117Status('인식 완료. 글자를 한 줄씩 확인한 뒤 표로 변환해주세요.');}catch(e){if(seq===r117Seq)r117Status('문자 인식 실패. 직접 입력 또는 사진 앱 텍스트 복사를 이용해주세요.');}finally{bmp?.close();}};
   window.roster117Parse=()=>{if(!r117Current())return r117Status('담당 반을 먼저 선택해주세요.');const lines=String($("roster117Text").value||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const rows=[];let skipped=0;for(const line of lines){if(/^(아이\s*이름|수강생|학생\s*이름|번호\s+이름)/.test(line)&&!/\d{7,}/.test(line.replace(/[- ]/g,'')))continue;let parts=line.split(/[,\t|]/).map(x=>x.trim());if(parts.length===4&&/^\d+$/.test(parts[0]))parts.shift();if(parts.length!==3){const m=line.match(/^(?:\d+\s+)?([^\s]+)\s+([^\s]+)\s+((?:\+?82[- ]?10|010)[- ]?\d{4}[- ]?\d{4})$/);if(m)parts=m.slice(1);else{skipped++;continue;}}if(parts.length===3)rows.push({child_name:parts[0],guardian_name:parts[1],phone:parts[2]});}if(!rows.length)return r117Status('변환할 수 있는 줄이 없습니다. 쉼표로 구분하여 입력하거나 한 명씩 추가해주세요.');const room=100-r117Draft.length;r117Draft.push(...rows.slice(0,room));r117RenderDraft();r117Status(`${Math.min(rows.length,room)}명 입력 표에 추가. ${skipped+Math.max(0,rows.length-room)}줄 제외 또는 한도 초과. 원문과 비교해 검수해주세요.`);};
-  function r117RenderList(){const root=$("roster117List");if(!root)return;root.replaceChildren();$("roster117Count").textContent=r117Rows.length+'명';if(!r117Rows.length){root.textContent='저장된 명부가 없습니다.';return;}r117Rows.forEach(d=>{const div=document.createElement('div');div.style.cssText='border-bottom:1px solid #ddd;padding:10px 0';const label=document.createElement('div');label.textContent=`${d.child_name} · 보호자 ${d.guardian_name} · ${d.phone.replace(/^(\d{3})(\d{4})(\d{4})$/,'$1-$2-$3')}`;div.appendChild(label);const edit=document.createElement('button');edit.type='button';edit.className='btn ghost small';edit.textContent='수정';edit.onclick=()=>{const name=prompt('아이 이름',d.child_name);if(name===null)return;const guardian=prompt('보호자 이름',d.guardian_name);if(guardian===null)return;const phone=prompt('전화번호',d.phone);if(phone===null)return;window.roster117Edit(d.id,name,guardian,phone);};div.appendChild(edit);const del=document.createElement('button');del.type='button';del.className='btn ghost small';del.textContent='삭제';del.onclick=()=>window.roster117Delete(d.id);div.appendChild(del);root.appendChild(div);});}
-  async function r117Load(){const c=r117Current();const seq=++r117Seq;const owner=r117Scope();r117Rows=[];r117RenderList();if(!c||!owner||!r117Active())return;try{const {data,error}=await db.from('center_roster_v117').select('id,child_name,guardian_name,phone').eq('class_id',c.id).eq('term',c.term).order('child_name');if(seq!==r117Seq||owner!==r117Scope()||!r117Active())return;if(error)throw error;r117Rows=data||[];r117RenderList();r117Status('명부 '+r117Rows.length+'명 · 신규 입력 후 저장할 수 있습니다.');}catch(e){if(seq===r117Seq)r117Status('명부 조회 실패: '+(e.message||e));}}
+  function r117RenderList(){const root=$("roster117List");if(!root)return;root.replaceChildren();$("roster117Count").textContent=r117Rows.length+'명';if(!r117Rows.length){root.textContent='저장된 명부가 없습니다.';return;}r117Rows.forEach(d=>{const div=document.createElement('div');div.style.cssText='border-bottom:1px solid #ddd;padding:10px 0';const label=document.createElement('div');label.textContent=`${d.child_name} · 보호자 ${d.guardian_name} · ${d.phone.replace(/^(\d{3})(\d{4})(\d{4})$/,'$1-$2-$3')}`;div.appendChild(label);const badge=document.createElement('span');badge.className='badge';badge.textContent=d.child_id?'성장기록 명단 연결':'성장기록 연결 필요';div.appendChild(badge);if(!d.child_id){const sync=document.createElement('button');sync.type='button';sync.className='btn small';sync.textContent='성장기록 연결';sync.onclick=()=>r118Sync(d);div.appendChild(sync);}const edit=document.createElement('button');edit.type='button';edit.className='btn ghost small';edit.textContent='수정';edit.onclick=()=>{const name=d.child_id?d.child_name:prompt('아이 이름',d.child_name);if(name===null)return;const guardian=prompt('보호자 이름',d.guardian_name);if(guardian===null)return;const phone=prompt('전화번호',d.phone);if(phone===null)return;window.roster117Edit(d.id,name,guardian,phone);};div.appendChild(edit);const del=document.createElement('button');del.type='button';del.className='btn ghost small';del.textContent='삭제';del.onclick=()=>window.roster117Delete(d.id);div.appendChild(del);root.appendChild(div);});}
+  async function r117Load(){const c=r117Current();const seq=++r117Seq;const owner=r117Scope();r117Rows=[];r117RenderList();if(!c||!owner||!r117Active())return;try{const {data,error}=await db.from('center_roster_v117').select('id,child_name,guardian_name,phone,child_id').eq('class_id',c.id).eq('term',c.term).order('child_name');if(seq!==r117Seq||owner!==r117Scope()||!r117Active())return;if(error)throw error;r117Rows=data||[];r117RenderList();r117Status('명부 '+r117Rows.length+'명 · 신규 입력 후 저장할 수 있습니다.');}catch(e){if(seq===r117Seq)r117Status('명부 조회 실패: '+(e.message||e));}}
   window.refreshRoster117=async()=>{if(!r117Active()||!r117Scope())return;const owner=r117Scope();if(owner!==r117Owner){window.roster117Reset();r117Owner=owner;}const sel=$("roster117Class");const old=sel.value;const seq=++r117Seq;try{const {data,error}=await db.from('classes').select('id,term,program,weekday,class_time,status,centers(name,is_trial)').eq('teacher_id',owner).in('status',['운영중','예정']).order('created_at',{ascending:false});if(seq!==r117Seq||owner!==r117Scope())return;if(error)throw error;r117Classes=(data||[]).filter(c=>c.centers?.is_trial!==true&&c.term);sel.replaceChildren();r117Classes.forEach(c=>sel.add(new Option([c.term,c.centers?.name,c.program,c.weekday,String(c.class_time||'').slice(0,5)].filter(Boolean).join(' · '),c.id)));if(r117Classes.some(c=>c.id===old))sel.value=old;else r117ClearDraft();if(!r117Classes.length){sel.add(new Option('담당 정규 수업반 없음',''));r117Status('담당 수업반이 없습니다.');return;}await r117Load();}catch(e){if(seq===r117Seq)r117Status('담당 반 조회 실패: '+(e.message||e));}};
   window.roster117ChangeClass=()=>{r117ClearDraft();r117Load();};
-  function r117Validate(d){const name=String(d.child_name||'').trim(),guardian=String(d.guardian_name||'').trim(),phone=r117Phone(d.phone);if(!name||!guardian||name.length>80||guardian.length>80||!/^010\d{8}$/.test(phone))throw Error('아이 이름, 보호자 이름, 010 휴대폰 번호 11자리를 모두 확인해주세요.');return {child_name:name,guardian_name:guardian,phone};}
-  window.roster117Save=async()=>{if(r117Busy||!r117Active())return;const c=r117Current();if(!c||!r117Draft.length)return r117Status('담당 반과 입력할 명부를 확인해주세요.');let data;try{data=r117Draft.map(r117Validate);}catch(e){return r117Status(e.message);}const seen=new Set(r117Rows.map(d=>d.child_name+'|'+d.guardian_name+'|'+d.phone));data=data.filter(d=>{const k=d.child_name+'|'+d.guardian_name+'|'+d.phone;if(seen.has(k))return false;seen.add(k);return true;});if(!data.length)return r117Status('모두 기존 명부에 있는 정보입니다.');if(!confirm(`선택한 반에 ${data.length}명의 확인된 정보를 저장할까요?`))return;const owner=r117Scope(),seq=r117Seq;const btn=$("roster117Save");r117Busy=true;btn.disabled=true;try{const {error}=await db.from('center_roster_v117').insert(data.map(d=>({...d,class_id:c.id,term:c.term})));if(error)throw error;if(seq!==r117Seq||owner!==r117Scope())return;r117ClearDraft();await r117Load();r117Status('저장 완료: '+data.length+'명');}catch(e){if(seq===r117Seq)r117Status('저장 실패: '+(e.message||e));}finally{r117Busy=false;btn.disabled=false;}};
-  window.roster117Edit=async(id,child_name,guardian_name,phone)=>{const c=r117Current();if(!c||!r117Active())return;const seq=r117Seq;try{const data=r117Validate({child_name,guardian_name,phone});const {data:changed,error}=await db.from('center_roster_v117').update(data).eq('id',id).eq('class_id',c.id).eq('term',c.term).select('id');if(error)throw error;if(!changed?.length)throw Error('수정 권한 또는 반을 확인해주세요.');if(seq===r117Seq)await r117Load();}catch(e){if(seq===r117Seq)r117Status('수정 실패: '+(e.message||e));}};
+  function localISODate118(){const now=new Date();return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');}
+  function r117Validate(d){const name=String(d.child_name||'').trim(),guardian=String(d.guardian_name||'').trim(),phone=r117Phone(d.phone);if(!name||!guardian||name.length>80||guardian.length>80||!/^010\d{8}$/.test(phone))throw Error('아이 이름, 보호자 이름, 010 휴대폰 번호 11자리를 모두 확인해주세요.');const birth=String(d.birth_date||'').trim();if(birth&&(!/^\d{4}-\d{2}-\d{2}$/.test(birth)||birth>localISODate118()))throw Error('생년월일을 확인해주세요. 모르면 비워두세요.');return {child_name:name,guardian_name:guardian,phone,birth_date:birth||null};}
+  async function r118SaveRows(c,rows){
+    const owner=r117Scope(),seq=r117Seq;
+    const kids=await fetchTeacherRoster(c.id,{force:true});
+    const payload=[];
+    for(const d of rows){
+      const matches=kids.filter(k=>String(k.name||'').trim()===d.child_name&&(!d.birth_date||!k.birth_date||k.birth_date===d.birth_date));
+      let selected=null;
+      if(matches.length){
+        const choices=matches.map((k,i)=>`${i+1}. ${k.name} · ${k.birth_date||'생년월일 미등록'} · ID ${String(k.id).slice(-8)}`).join('\n');
+        const answer=prompt(`${d.child_name} 이름의 기존 아이가 있습니다. 실제 같은 아이인지 센터 명부와 확인 후 번호를 입력해주세요. 다른 아이이거나 구분하기 어렵다면 취소 후 관리자에게 문의해주세요.\n${choices}`,'');
+        if(answer===null||!/^\d+$/.test(answer.trim())||!matches[Number(answer)-1])return null;
+        selected=matches[Number(answer)-1];
+        if(d.birth_date&&selected.birth_date!==d.birth_date)throw Error('기존 아이의 생년월일이 확인되지 않았습니다. 관리자 확인 후 연결해주세요.');
+      }
+      payload.push({...d,child_id:selected?.id||null});
+    }
+    if(seq!==r117Seq||owner!==r117Scope()||r117Current()?.id!==c.id||!r117Active())throw Error('선택한 수업반 또는 계정이 변경되었습니다. 다시 시도해주세요.');
+    const {data,error}=await db.rpc('roster_save_v118',{p_class_id:c.id,p_rows:payload});
+    if(error)throw error;
+    if(Number(data)!==payload.length)throw Error('저장 결과를 확인해주세요.');
+    teacherRosterCache.delete(c.id);teacherRosterPromiseCache.delete(c.id);
+    return data;
+  }
+  async function r118Sync(d){
+    const c=r117Current();if(!c||r117Busy||!r117Active()||d.child_id)return;
+    const seq=r117Seq;r117Busy=true;
+    try{const row=r117Validate(d);const saved=await r118SaveRows(c,[{...row,roster_id:d.id}]);if(saved===null)return;if(seq===r117Seq){await r117Load();r117Status('기존 명부의 성장기록 연결 완료');}}
+    catch(e){if(seq===r117Seq)r117Status('연결 실패: '+(e.message||e));}finally{r117Busy=false;}
+  }
+  window.roster117Save=async()=>{if(r117Busy||!r117Active())return;const c=r117Current();if(!c||!r117Draft.length)return r117Status('담당 반과 입력할 명부를 확인해주세요.');let data;try{data=r117Draft.map(r117Validate);}catch(e){return r117Status(e.message);}const seen=new Set(r117Rows.map(d=>d.child_name+'|'+d.guardian_name+'|'+d.phone));data=data.filter(d=>{const k=d.child_name+'|'+d.guardian_name+'|'+d.phone;if(seen.has(k))return false;seen.add(k);return true;});if(!data.length)return r117Status('모두 기존 명부에 있는 정보입니다.');if(!confirm(`선택한 반에 ${data.length}명의 확인된 정보를 저장할까요?`))return;const owner=r117Scope(),seq=r117Seq;const btn=$("roster117Save");r117Busy=true;btn.disabled=true;try{const result=await r118SaveRows(c,data);if(result===null){r117Status('등록을 취소했습니다. 입력 정보는 유지됩니다.');return;}if(seq!==r117Seq||owner!==r117Scope())return;r117ClearDraft();await r117Load();r117Status('저장 및 성장기록 명단 연결 완료: '+data.length+'명');}catch(e){if(seq===r117Seq)r117Status('저장 실패: '+(e.message||e));}finally{r117Busy=false;btn.disabled=false;}};
+  window.roster117Edit=async(id,child_name,guardian_name,phone)=>{const c=r117Current();if(!c||!r117Active())return;const seq=r117Seq;try{const data=r117Validate({child_name,guardian_name,phone});const {data:changed,error}=await db.from('center_roster_v117').update({child_name:data.child_name,guardian_name:data.guardian_name,phone:data.phone}).eq('id',id).eq('class_id',c.id).eq('term',c.term).select('id');if(error)throw error;if(!changed?.length)throw Error('수정 권한 또는 반을 확인해주세요.');if(seq===r117Seq)await r117Load();}catch(e){if(seq===r117Seq)r117Status('수정 실패: '+(e.message||e));}};
   window.roster117Delete=async id=>{const c=r117Current();if(!c||!r117Active()||!confirm('이 명부 항목만 삭제할까요? 아이 계정과 성장기록은 삭제하지 않습니다.'))return;const seq=r117Seq;try{const {data,error}=await db.from('center_roster_v117').delete().eq('id',id).eq('class_id',c.id).eq('term',c.term).select('id');if(error)throw error;if(!data?.length)throw Error('삭제 권한 또는 반을 확인해주세요.');if(seq===r117Seq)await r117Load();}catch(e){if(seq===r117Seq)r117Status('삭제 실패: '+(e.message||e));}};
 
   document.addEventListener("DOMContentLoaded",init,{once:true});
