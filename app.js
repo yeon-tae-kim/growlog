@@ -12061,7 +12061,7 @@ module.exports = QRCode;
 
   // V118: verified center roster creates class enrollment and a stable child ID before parent signup.
   let r117Owner='',r117Rows=[],r117Draft=[],r117Url='',r117Seq=0,r117Classes=[],r117Busy=false;
-  const r117Status=t=>{const el=$("roster117Status");if(el)el.textContent=t;};
+  const r117Status=t=>{['roster117Status','roster117ActionStatus'].forEach(id=>{const el=$(id);if(el)el.textContent=t||'';});};
   const r117Active=()=>profile?.active!==false&&(profile?.role==='teacher'||profile?.role==='admin');
   const r117Scope=()=>profile?.role==='teacher'?profile.id:profile?.role==='admin'?activeTeacherProfile?.id:'';
   const r117Current=()=>r117Classes.find(c=>c.id===$("roster117Class")?.value);
