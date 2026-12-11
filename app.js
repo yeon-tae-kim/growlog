@@ -552,26 +552,31 @@
   }
 
   async function renderParentRelationReport(){
+    const {child,current}=parentContext123();
+    const classId=activeClass?.id||null;
+    const valid=()=>current()&&(activeClass?.id||null)===classId;
     const card=document.getElementById("parentRelationReportCard");
-    if(!card||!activeChild){if(card)card.hidden=true;return;}
+    if(!card||!child){if(card)card.hidden=true;return;}
 
+    card.hidden=true;
     const {data,error}=await db.from("growth_records")
-      .select("lesson_date,observation_text,class_id")
-      .eq("child_id",activeChild.id)
+      .select("child_id,lesson_date,observation_text,class_id")
+      .eq("child_id",child.id)
       .order("lesson_date",{ascending:true});
+    if(!valid())return;
     if(error){
       console.warn("relation report:",error.message||error);
       card.hidden=true;
       return;
     }
 
-    const parsed=(data||[]).map(r=>({
+    const parsed=(data||[]).filter(r=>r.child_id===child.id).map(r=>({
       date:r.lesson_date,
       classId:r.class_id,
       meta:v74Decode(r.observation_text).meta||{}
     })).filter(x=>x.meta.relationAge || x.meta.relationSkill || x.meta.relationNone===true);
 
-    const inferred=relationClassAgeFromBirth(activeChild.birth_date,todayISO());
+    const inferred=relationClassAgeFromBirth(child.birth_date,todayISO());
     const currentClassRecords=activeClass?.id ? parsed.filter(x=>String(x.classId)===String(activeClass.id)) : [];
     const ageSource=(currentClassRecords.length?currentClassRecords:parsed);
     const latestAge=[...ageSource].reverse().map(x=>Number(x.meta.relationAge)).find(x=>[5,6,7].includes(x));
@@ -582,7 +587,7 @@
     }
 
     const cfg=relationConfig(age);
-    const name=shortName(activeChild.name);
+    const name=shortName(child.name);
     card.hidden=false;
 
     const title=document.getElementById("parentRelationReportTitle");
@@ -600,6 +605,10 @@
     const reactionEl=document.getElementById("parentRelationReportChildReaction");
     const homeEl=document.getElementById("parentRelationReportHomeQuestion");
 
+    if(detail)detail.hidden=true;
+    if(stageBadge){stageBadge.hidden=true;stageBadge.textContent="";}
+    if(dateBadge){dateBadge.hidden=true;dateBadge.textContent="";}
+    for(const el of [sceneEl,responseEl,reactionEl,homeEl])if(el)el.textContent="";
     if(title)title.textContent=`${name}의 관계 성장`;
     if(lead)lead.textContent="이 시기에 함께 키우는 관계의 힘과 최근 수업에서 실제로 관찰된 모습을 보여드려요.";
     if(ageBadge)ageBadge.textContent=`${age}세반 기준`;
@@ -664,17 +673,22 @@
   }
 
   async function renderParentRelationGrowthMap(){
+    const {child,current}=parentContext123();
+    const classId=activeClass?.id||null;
+    const valid=()=>current()&&(activeClass?.id||null)===classId;
     const card=document.getElementById("parentRelationGrowthMapCard");
     const bars=document.getElementById("parentRelationGrowthBars");
-    if(!card||!bars||!activeChild){if(card)card.hidden=true;return;}
+    if(!card||!bars||!child){if(card)card.hidden=true;return;}
+    card.hidden=true;
     const {data,error}=await db.from("growth_records")
-      .select("lesson_date,observation_text")
-      .eq("child_id",activeChild.id)
+      .select("child_id,lesson_date,observation_text")
+      .eq("child_id",child.id)
       .order("lesson_date",{ascending:true});
+    if(!valid())return;
     if(error){console.warn("relation growth map:",error.message||error);card.hidden=true;return;}
-    const parsed=(data||[]).map(r=>({date:r.lesson_date,meta:v74Decode(r.observation_text).meta||{}}))
+    const parsed=(data||[]).filter(r=>r.child_id===child.id).map(r=>({date:r.lesson_date,meta:v74Decode(r.observation_text).meta||{}}))
       .filter(x=>x.meta.relationAge || x.meta.relationSkill || x.meta.relationNone===true);
-    const inferred=relationClassAgeFromBirth(activeChild.birth_date,todayISO());
+    const inferred=relationClassAgeFromBirth(child.birth_date,todayISO());
     const latestAge=[...parsed].reverse().map(x=>Number(x.meta.relationAge)).find(x=>[5,6,7].includes(x));
     const age=latestAge||inferred||6;
     const cfg=relationConfig(age);
@@ -691,7 +705,7 @@
     const hasRelationRecord=parsed.some(x=>Number(x.meta.relationAge)===age);
     if(!hasAny && !hasRelationRecord){card.hidden=true;return;}
     card.hidden=false;
-    const name=shortName(activeChild.name);
+    const name=shortName(child.name);
     const title=document.getElementById("parentRelationGrowthTitle");
     const sub=document.getElementById("parentRelationGrowthSubtitle");
     const ageBadge=document.getElementById("parentRelationGrowthAge");
@@ -2468,11 +2482,13 @@
   }
 
   async function updateParentInquiryTeacher(){
+    const ctx123=parentContext123();
     const target=$("parentInquiryTarget");
     if(!target) return;
     let teacherName="";
     if(activeClass?.teacher_id){
       const {data}=await db.from("profiles").select("name").eq("id",activeClass.teacher_id).maybeSingle();
+    if(!ctx123.current())return;
       teacherName=data?.name || "";
     }
     target.innerHTML=
@@ -2481,6 +2497,7 @@
   }
 
   async function renderParentCompletionAchievement(enrollment){
+    const ctx123=parentContext123();
     const card=$("parentCompletionCard");
     if(!card)return;
     if(!enrollment?.classes||!activeChild){
@@ -2507,6 +2524,7 @@
       .select("id",{count:"exact",head:true})
       .eq("child_id",activeChild.id)
       .eq("class_id",c.id);
+    if(!ctx123.current())return;
     if(!error && $("parentCompletionRecordCount")) $("parentCompletionRecordCount").textContent=String(count||0);
 
     card.classList.remove("hide");
@@ -2518,6 +2536,7 @@
   }
 
   async function renderParentNextClassChooser(){
+    const ctx123=parentContext123();
     const card=$("parentNextClassCard");
     const select=$("parentNextClassSelect");
     const button=$("parentNextClassButton");
@@ -2530,6 +2549,7 @@
     button.disabled=true;
 
     const {data,error}=await db.rpc("list_available_next_classes",{p_child_id:activeChild.id});
+    if(!ctx123.current())return;
     if(error){
       select.innerHTML='<option value="">수업 목록을 불러오지 못했습니다.</option>';
       if(help) help.textContent="잠시 후 다시 시도해주세요.";
@@ -3028,15 +3048,20 @@
   }
 
   async function renderSelectedParentActiveClass(){
+    const {child,current}=parentContext123();
+    const classId=activeClass?.id;
+    const valid=()=>current()&&activeClass?.id===classId;
+    if(!child)return;
     void renderParentLessonVideos();
     if(!activeEnrollment || !activeClass)return;
-    const display=shortName(activeChild.name);
+    const display=shortName(child.name);
 
     $("parentNextClassCard")?.classList.add("hide");
     $("parentInquiryCard")?.classList.remove("hide");
     if($("parentPhotoCaption")) $("parentPhotoCaption").textContent=
       `${display}의 ${activeClass.term||""} ${activeClass.program||""} 사진만 보여집니다.`;
     await updateParentInquiryTeacher();
+    if(!valid())return;
 
     if(activeClass.status==="예정" || (activeClass.start_date && activeClass.start_date>todayISO())){
       $("parentTodayContent")?.classList.add("hide");
@@ -3048,6 +3073,7 @@
       if($("parentHeroTitle")) $("parentHeroTitle").textContent=display+"의 오늘을 기록했어요. 😊";
       if($("parentHeroText")) $("parentHeroText").textContent="수업 속 작은 좋은 행동을 한 줄씩 쌓아갑니다.";
       await renderParentToday();
+      if(!valid())return;
     }
     await renderParentFees();
   }
@@ -3055,10 +3081,14 @@
   window.changeParentActiveClass=async function(classId){
     const enr=parentActiveEnrollments.find(e=>e.class_id===classId);
     if(!enr)return;
+    parentViewGeneration123++;parentLatestRenderSeq122++;clearParentRelation123();
+    $("parentTodayContent")?.classList.add("hide");
     activeEnrollment=enr;
     activeClass=enr.classes||null;
     renderParentActiveClassSwitcher();
+    const ctx123=parentContext123();
     await renderSelectedParentActiveClass();
+    if(ctx123.current())await renderParentGrowthMap();
   };
 
 
@@ -3067,6 +3097,7 @@
   }
 
   async function updateParentMainTabsVisibility(enrollments=[]){
+    const ctx123=parentContext123();
     const tabs=$("parentMainTabs");
     const regularTab=$("parentMainRegularTab");
     const trialTab=$("parentMainTrialTab");
@@ -3082,6 +3113,7 @@
     const hasRegular=rows.some(e=>e.active && e.classes && !isTrialClass(e.classes) && e.classes.status!=="종료");
     const hasTrialHistory=rows.some(e=>e.classes && isTrialClass(e.classes));
     const fromTrialQr=(await isTrialJoinCode(joinCodeFromUrl())) || hasTrialEntrySession();
+    if(!ctx123.current())return;
     const trialAllowed=hasTrialHistory || fromTrialQr;
     const registerAllowed=hasTrialHistory;
 
@@ -3251,6 +3283,7 @@
   };
 
   async function renderParentRegularRegistration(){
+    const ctx123=parentContext123();
     const root=$("parentRegularRegistration");
     const results=$("parentRegularClassResults");
     if(!root || profile?.role!=="parent" || !activeChild)return;
@@ -3259,6 +3292,7 @@
     if(results)results.innerHTML='<div class="card"><div class="photo-empty">정규강의 목록을 불러오는 중...</div></div>';
 
     const {data,error}=await db.rpc("list_regular_classes_for_trial_parent");
+    if(!ctx123.current())return;
     if(error){
       console.warn("regular class registration list",error.message);
       if(results)results.innerHTML='<div class="card"><div class="photo-empty">정규강의 목록을 불러오지 못했어요.</div></div>';
@@ -3396,6 +3430,7 @@
   };
 
   async function renderParentTrialExperience(trialEnrollments=[]){
+    const ctx123=parentContext123();
     const root=$("parentTrialExperience");
     if(!root || profile?.role!=="parent" || !activeChild){
       root?.classList.add("hide");
@@ -3404,6 +3439,7 @@
 
     const joinedIds=new Set((trialEnrollments||[]).filter(e=>e.active).map(e=>e.class_id));
     const {data,error}=await db.rpc("list_trial_classes_for_parent");
+    if(!ctx123.current())return;
     if(error){
       console.warn("trial classes",error.message);
       root.classList.remove("hide");
@@ -3462,6 +3498,9 @@
   };
 
   async function renderParentTrialSelectedClass(classId){
+    const ctx=parentContext123();
+    const valid=()=>ctx.current()&&parentTrialActiveClassId===classId;
+    if(!valid())return;
     const c=parentTrialClasses.find(x=>x.class_id===classId);
     if(!c)return;
 
@@ -3486,6 +3525,7 @@
         renderParentTrialTodayRecord(c),
         renderParentTrialPhotos(c)
       ]);
+      if(!valid())return;
       renderParentTrialGrowthExample();
     }else{
       resetParentTrialTodayRecord();
@@ -3584,17 +3624,21 @@
   }
 
   async function renderParentTrialTodayRecord(c){
+    const {child,current}=parentContext123();
+    const valid=()=>current()&&parentTrialActiveClassId===c?.class_id;
+    if(!child||!valid())return;
     resetParentTrialTodayRecord();
     if(!c?.joined || !activeChild)return;
 
     const {data,error}=await db.from("growth_records")
       .select("*")
-      .eq("child_id",activeChild.id)
+      .eq("child_id",child.id)
       .eq("class_id",c.class_id)
       .order("lesson_date",{ascending:false})
       .limit(1)
       .maybeSingle();
 
+    if(!valid())return;
     if(error){
       console.warn("trial growth record",error.message);
       if($("parentTrialBehaviorDesc")){
@@ -3603,7 +3647,7 @@
       return;
     }
 
-    if(!data)return;
+    if(!data||data.child_id!==child.id||data.class_id!==c.class_id)return;
 
     const area=canonicalGrowthArea(data.area,data.behavior);
     if($("parentTrialGrowthArea")){
@@ -3623,6 +3667,9 @@
   }
 
   async function renderParentTrialPhotos(c){
+    const {child,current}=parentContext123();
+    const valid=()=>current()&&parentTrialActiveClassId===c?.class_id;
+    if(!child||!valid())return;
     const pool=$("parentTrialPhotos");
     if(!pool)return;
 
@@ -3634,21 +3681,23 @@
     pool.innerHTML='<div class="photo-empty">📷 일일특강 사진·동영상을 불러오는 중...</div>';
 
     const {data,error}=await db.from("photo_assignments")
-      .select("photo_id,photos(id,storage_path,thumbnail_path,lesson_date,class_id)")
-      .eq("child_id",activeChild.id);
+      .select("child_id,photo_id,photos(id,storage_path,thumbnail_path,lesson_date,class_id)")
+      .eq("child_id",child.id);
 
+    if(!valid())return;
     if(error){
       pool.innerHTML='<div class="photo-empty">사진을 불러오지 못했어요. 잠시 후 다시 시도해주세요.</div>';
       return;
     }
 
-    const rows=(data||[]).filter(x=>x.photos?.class_id===c.class_id);
+    const rows=(data||[]).filter(x=>x.child_id===child.id&&x.photos?.class_id===c.class_id);
     if(!rows.length){
       pool.innerHTML='<div class="photo-empty">아직 우리 아이에게 연결된 일일특강 사진·동영상이 없어요.</div>';
       return;
     }
 
     const signedRows=await signedThumbnailListFast(rows.map(x=>x.photos));
+    if(!valid())return;
     const signedById=new Map(signedRows.map(x=>[x.id,x]));
     pool.innerHTML="";
 
@@ -3670,6 +3719,7 @@
       card.onclick=async()=>{
         try{
           const originalUrl=await signedUrl(row.photos.storage_path,21600);
+          if(!valid())return;
           const ext=mediaFileExtension("",row.photos.storage_path);
           const date=row.photos.lesson_date||"일일특강";
           openParentPhotoViewer(
@@ -3728,11 +3778,15 @@
   }
 
   async function loadParentTrialSurvey(c){
+    const {child,current}=parentContext123();
+    const valid=()=>current()&&parentTrialActiveClassId===c?.class_id;
+    if(!child||!valid())return;
     const card=$("parentTrialSurveyCard");
     const button=$("parentTrialSurveySubmit");
     const status=$("parentTrialSurveyStatus");
 
     const survey=await loadActiveTrialSurvey();
+    if(!valid())return;
     if(!survey){
       card?.classList.add("hide");
       return;
@@ -3764,11 +3818,12 @@
     const {data,error}=await db.from("trial_survey_responses")
       .select("choice,updated_at")
       .eq("parent_id",profile.id)
-      .eq("child_id",activeChild.id)
+      .eq("child_id",child.id)
       .eq("trial_class_id",c.class_id)
       .eq("survey_id",survey.id)
       .maybeSingle();
 
+    if(!valid())return;
     if(error){
       console.warn("trial survey load",error.message);
       return;
@@ -3882,22 +3937,48 @@
     }
   };
 
+  // V123: every asynchronous parent view is tied to the selected child and render generation.
+  let parentViewGeneration123=0;
+  function parentContext123(){
+    const generation=parentViewGeneration123, child=activeChild, actor=profile?.id, role=profile?.role;
+    return {child, current:()=>generation===parentViewGeneration123 && !!child && activeChild?.id===child.id && profile?.id===actor && profile?.role===role};
+  }
+  function clearParentRelation123(){
+    for(const id of ["parentRelationReportCard","parentRelationGrowthMapCard","parentRelationReportDetail","parentRelationReportStage","parentRelationReportDate","parentRelationToday","parentRelationDetail","parentV74Optional"]){const el=$(id);if(el)el.hidden=true;}
+    for(const id of ["parentRelationReportTitle","parentRelationReportSkill","parentRelationReportCopy","parentRelationReportScene","parentRelationReportTeacherResponse","parentRelationReportChildReaction","parentRelationReportHomeQuestion","parentRelationReportStage","parentRelationReportDate","parentRelationGrowthTitle","parentRelationGrowthBars","parentRelationScene","parentRelationTeacherResponse","parentRelationChildReaction","parentRelationHomeQuestion","parentGrowthRadar","parentGrowthLegend"]){const el=$(id);if(el)el.textContent="";}
+    if($("parentGrowthMapTitle"))$("parentGrowthMapTitle").textContent="🌈 누적 성장지도";
+    if($("parentGrowthMapTotal"))$("parentGrowthMapTotal").textContent="기록 확인 중";
+  }
+  function resetParentView123(){
+    parentViewGeneration123++; parentLatestRenderSeq122++;
+    clearParentRelation123();
+    for(const id of ["parentTodayContent","parentAbsentNotice","feeNotice","parentCompletionCard","parentNextClassCard","parentInquiryCard","parentActiveClassSwitcher","parentTrialExperience","parentRegularRegistration"])$(id)?.classList.add("hide");
+    for(const id of ["parentBehaviorText","parentBehaviorDesc","parentMissionText","parentExpansionList","parentGrowthDate122","parentPhotoCaption","parentActivityPhotos","prodCourseList","parentTrialPhotos","parentFeeDepositor"])if($(id))$(id).textContent="";
+    if($("parentHeroTitle"))$("parentHeroTitle").textContent="수업 기록을 불러오는 중이에요.";
+    if($("parentHeroText"))$("parentHeroText").textContent="";
+    window.closeParentPhotoViewer?.();window.closeParentPhotoBatchSaveDialog?.();resetParentPhotoBulkState();
+  }
   async function renderParentForChild(){
+    resetParentView123();
     clearParentLessonVideos();
     if(!activeChild) return;
-    currentParentStudentName = activeChild.name;
-    const display=shortName(activeChild.name);
+    const {child,current}=parentContext123();
+    currentParentStudentName = child.name;
+    const display=shortName(child.name);
 
     const {data:enrollments,error:e1}=await db.from("enrollments")
       .select("id,active,created_at,class_id,parent_self_registered,classes(id,term,program,weekday,class_time,start_date,end_date,status,class_amount,center_id,teacher_id,centers(name,is_trial))")
-      .eq("child_id",activeChild.id)
+      .eq("child_id",child.id)
       .order("created_at",{ascending:false});
+    if(!current())return;
     if(e1) throw e1;
 
     parentTrialEnrollments=(enrollments||[]).filter(e=>e.active && e.classes && isTrialClass(e.classes));
     const parentTabAccess=await updateParentMainTabsVisibility(enrollments||[]);
+    if(!current())return;
     if(parentTabAccess.trialAllowed){
       await renderParentTrialExperience(parentTrialEnrollments);
+    if(!current())return;
     }else{
       $("parentTrialExperience")?.classList.add("hide");
       parentTrialClasses=[];
@@ -3917,9 +3998,11 @@
         if($("parentPhotoCaption")) $("parentPhotoCaption").textContent=
           `${display}의 ${activeClass.term||""} ${activeClass.program||""} 사진만 보여집니다.`;
         await updateParentInquiryTeacher();
+    if(!current())return;
 
         if(activeClass.status==="종료"){
           await renderParentCompletionAchievement(previewEnrollment);
+    if(!current())return;
           $("parentTodayContent")?.classList.add("hide");
           $("parentAbsentNotice")?.classList.add("hide");
           $("feeNotice")?.classList.add("hide");
@@ -3928,10 +4011,12 @@
           if($("parentHeroText")) $("parentHeroText").textContent=
             `${activeClass.term||""} · ${activeClass.program||""} 종료 수업입니다. 아래 수강기록과 전체 누적 성장지도를 확인할 수 있어요.`;
           await renderParentToday(activeClass,{completed:true});
+    if(!current())return;
         }else{
           hideParentCompletionAchievement();
           $("parentInquiryCard")?.classList.remove("hide");
           await renderSelectedParentActiveClass();
+    if(!current())return;
         }
       }else{
         hideParentCompletionAchievement();
@@ -3939,7 +4024,9 @@
       }
 
       await renderParentCourses(enrollments||[]);
+    if(!current())return;
       await renderParentGrowthMap();
+    if(!current())return;
       return;
     }
 
@@ -3964,13 +4051,16 @@
 
     if(unresolvedCompletion){
       await renderParentCompletionAchievement(unresolvedCompletion);
+    if(!current())return;
     }else{
       hideParentCompletionAchievement();
     }
 
     if(activeClass){
       await renderSelectedParentActiveClass();
+    if(!current())return;
       if(unresolvedCompletion) await renderParentNextClassChooser();
+    if(!current())return;
     }else if(!endedEnrollments.length){
       clearParentLessonVideos();
       $("parentActiveClassSwitcher")?.classList.add("hide");
@@ -3990,15 +4080,20 @@
       if($("parentHeroTitle")) $("parentHeroTitle").textContent=display+"의 한 학기가 잘 마무리되었어요. 🌱";
       if($("parentHeroText")) $("parentHeroText").textContent="수료를 축하해요! 지난 성장기록은 그대로 보관되고, 다음 수업으로 성장을 이어갈 수 있어요.";
       if(latestEnded?.classes)await renderParentToday(latestEnded.classes,{completed:true});
+    if(!current())return;
       await renderParentNextClassChooser();
+    if(!current())return;
     }
 
     await renderParentCourses(enrollments||[]);
+    if(!current())return;
     await renderParentGrowthMap();
+    if(!current())return;
     wireParentInquiry();
     setParentMainView(parentMainView);
     if(parentMainView==="register" && parentTabAccess.registerAllowed){
       await renderParentRegularRegistration();
+    if(!current())return;
     }else{
       $("parentRegularRegistration")?.classList.add("hide");
     }
@@ -4029,7 +4124,7 @@
     $("parentAbsentNotice")?.classList.add("hide");
     const [recordRes,photoRes,attRes]=await Promise.all([
       db.from("growth_records").select("*").eq("child_id",child.id).eq("class_id",course.id).lte("lesson_date",today).order("lesson_date",{ascending:false}).limit(1),
-      db.from("photo_assignments").select("photo_id,photos!inner(id,storage_path,thumbnail_path,lesson_date,class_id)").eq("child_id",child.id).eq("photos.class_id",course.id).lte("photos.lesson_date",today),
+      db.from("photo_assignments").select("child_id,photo_id,photos!inner(id,storage_path,thumbnail_path,lesson_date,class_id)").eq("child_id",child.id).eq("photos.class_id",course.id).lte("photos.lesson_date",today),
       db.from("attendance").select("status,lesson_date").eq("child_id",child.id).eq("class_id",course.id).eq("lesson_date",today).maybeSingle()
     ]);
     if(!current())return;
@@ -4046,8 +4141,8 @@
       if($("parentActivityPhotos"))$("parentActivityPhotos").innerHTML='<div class="photo-empty">활동자료를 다시 불러와 주세요.</div>';
       syncParentPhotoBulkToolbar();return;
     }
-    const record=recordRes.data?.[0]||null;
-    const assignments=(photoRes.data||[]).filter(x=>x.photos?.class_id===course.id);
+    const record=(recordRes.data||[]).find(r=>r.child_id===child.id&&r.class_id===course.id)||null;
+    const assignments=(photoRes.data||[]).filter(x=>x.child_id===child.id&&x.photos?.class_id===course.id);
     const photoDate=latestParentLessonDate122(assignments.map(x=>x.photos?.lesson_date),today);
     const latest=latestParentLessonDate122([record?.lesson_date,photoDate],today);
     if(completed){
@@ -4705,7 +4800,8 @@
         try{
           const originalUrl=await signedUrl(row.photos.storage_path,21600);
           const ext=mediaFileExtension("",row.photos.storage_path);
-          openParentPhotoViewer(originalUrl,`${activeChild.name}_${date}_${row.photos.id}.${ext}`,date,isVideo?"video":"image");
+          if(!current())return;
+          openParentPhotoViewer(originalUrl,`${child.name}_${date}_${row.photos.id}.${ext}`,date,isVideo?"video":"image");
         }catch(e){notify("원본 자료를 불러오지 못했습니다. 잠시 후 다시 눌러주세요.");}
       };
       pool.appendChild(div);
@@ -4732,6 +4828,7 @@
   }
 
   async function renderParentFees(){
+    const ctx123=parentContext123();
     const notice=$("feeNotice");
     if(!notice||!activeChild) return;
     let feeQuery=db.from("fees")
@@ -4739,6 +4836,7 @@
       .eq("child_id",activeChild.id).eq("visible",true).eq("paid",false);
     if(activeClass?.id) feeQuery=feeQuery.eq("class_id",activeClass.id);
     const {data,error}=await feeQuery.order("created_at",{ascending:false}).limit(1);
+    if(!ctx123.current())return;
     if(error) throw error;
     const fee=data?.[0];
     if(!fee){ notice.classList.add("hide"); return; }
@@ -4785,24 +4883,27 @@
   }
 
   async function toggleEnrollmentHistory(enrollment,box){
+    const {child,current}=parentContext123();
+    if(!child||!current()||!box.isConnected)return;
     box.classList.toggle("open");
     if(!box.classList.contains("open") || box.dataset.loaded==="1") return;
     box.innerHTML='<div class="prod-loading-card">기록을 불러오는 중...</div>';
 
     const [{data:records,error},{data:assignments,error:photoError}]=await Promise.all([
       db.from("growth_records")
-        .select("*").eq("child_id",activeChild.id).eq("class_id",enrollment.class_id)
+        .select("*").eq("child_id",child.id).eq("class_id",enrollment.class_id)
         .order("lesson_date",{ascending:false}),
       db.from("photo_assignments")
         .select("photo_id,photos(id,storage_path,thumbnail_path,lesson_date,class_id)")
-        .eq("child_id",activeChild.id)
+        .eq("child_id",child.id)
     ]);
 
+    if(!current()||!box.isConnected)return;
     if(error){ box.innerHTML='<div class="prod-empty">기록을 불러오지 못했습니다.</div>'; return; }
     if(photoError) console.warn("parent history photos:",photoError.message);
 
     const classAssignments=(assignments||[]).filter(a=>a.photos?.class_id===enrollment.class_id && a.photos?.lesson_date);
-    const recordByDate=new Map((records||[]).map(rec=>[rec.lesson_date,rec]));
+    const recordByDate=new Map((records||[]).filter(r=>r.child_id===child.id&&r.class_id===enrollment.class_id).map(rec=>[rec.lesson_date,rec]));
     const photosByDate=new Map();
     for(const a of classAssignments){
       const d=a.photos.lesson_date;
@@ -4812,7 +4913,7 @@
 
     // 성장기록이 없더라도 사진이 있는 지난 수업 날짜는 수강 기록에 반드시 노출합니다.
     const dates=[...new Set([
-      ...(records||[]).map(rec=>rec.lesson_date),
+      ...(records||[]).filter(r=>r.child_id===child.id&&r.class_id===enrollment.class_id).map(rec=>rec.lesson_date),
       ...classAssignments.map(a=>a.photos.lesson_date)
     ])].filter(Boolean).sort((a,b)=>String(b).localeCompare(String(a)));
 
@@ -4878,6 +4979,7 @@
           const previewPath=p.photos.thumbnail_path||p.photos.storage_path;
           const previewUrl=await signedUrl(previewPath,3600);
           const originalUrl=previewPath===p.photos.storage_path?previewUrl:await signedUrl(p.photos.storage_path,3600);
+          if(!current()||!box.isConnected)return;
           const wrap=document.createElement("div");
           wrap.className="prod-photo-card";
           wrap.dataset.historyPhotoId=String(p.photos.id);
@@ -4897,9 +4999,10 @@
           pick.appendChild(check);
           wrap.appendChild(pick);
           wrap.onclick=e=>{
+            if(!current()||!box.isConnected)return;
             if(e.target.closest(".parent-photo-select")) return;
             const ext=mediaFileExtension("",p.photos.storage_path);
-            openParentPhotoViewer(originalUrl,`${activeChild.name}_${lessonDate}_${p.photos.id}.${ext}`,lessonDate,isVideo?"video":"image");
+            openParentPhotoViewer(originalUrl,`${child.name}_${lessonDate}_${p.photos.id}.${ext}`,lessonDate,isVideo?"video":"image");
           };
           pbox.appendChild(wrap);
         }
@@ -5018,20 +5121,23 @@
   }
 
   async function renderParentGrowthMap(){
-    if(!activeChild)return;
-    const {data,error}=await db.from("growth_records").select("area,behavior").eq("child_id",activeChild.id);
+    const {child,current}=parentContext123();
+    if(!child)return;
+    const {data,error}=await db.from("growth_records").select("child_id,area,behavior").eq("child_id",child.id);
+    if(!current())return;
     if(error) throw error;
     const counts=Object.fromEntries(GROWTH_AREA_ORDER.map(a=>[a,0]));
-    (data||[]).forEach(r=>{
+    (data||[]).filter(r=>r.child_id===child.id).forEach(r=>{
       if(v100Process(r.behavior))return;
       const area=canonicalGrowthArea(r.area,r.behavior);
       if(Object.prototype.hasOwnProperty.call(counts,area))counts[area]++;
     });
     const total=Object.values(counts).reduce((a,b)=>a+b,0);
-    if($("parentGrowthMapTitle")) $("parentGrowthMapTitle").textContent=`🌈 ${shortName(activeChild.name)}의 전체 수업 누적 성장지도`;
+    if($("parentGrowthMapTitle")) $("parentGrowthMapTitle").textContent=`🌈 ${shortName(child.name)}의 전체 수업 누적 성장지도`;
     if($("parentGrowthMapTotal")) $("parentGrowthMapTotal").textContent=`${total}개 기록`;
     renderGrowthRadar(counts);
     await renderParentRelationReport();
+    if(!current())return;
     await renderParentRelationGrowthMap();
   }
 
