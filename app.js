@@ -3674,7 +3674,7 @@
           const date=row.photos.lesson_date||"일일특강";
           openParentPhotoViewer(
             originalUrl,
-            `${activeChild.name}_${date}_${row.photos.id}.${ext}`,
+            `${child.name}_${date}_${row.photos.id}.${ext}`,
             date,
             isVideo?"video":"image"
           );
@@ -3927,6 +3927,7 @@
           if($("parentHeroTitle")) $("parentHeroTitle").textContent=`${display}의 지난 수업을 미리보고 있어요.`;
           if($("parentHeroText")) $("parentHeroText").textContent=
             `${activeClass.term||""} · ${activeClass.program||""} 종료 수업입니다. 아래 수강기록과 전체 누적 성장지도를 확인할 수 있어요.`;
+          await renderParentToday(activeClass,{completed:true});
         }else{
           hideParentCompletionAchievement();
           $("parentInquiryCard")?.classList.remove("hide");
@@ -3988,6 +3989,7 @@
       $("parentInquiryCard")?.classList.add("hide");
       if($("parentHeroTitle")) $("parentHeroTitle").textContent=display+"의 한 학기가 잘 마무리되었어요. 🌱";
       if($("parentHeroText")) $("parentHeroText").textContent="수료를 축하해요! 지난 성장기록은 그대로 보관되고, 다음 수업으로 성장을 이어갈 수 있어요.";
+      if(latestEnded?.classes)await renderParentToday(latestEnded.classes,{completed:true});
       await renderParentNextClassChooser();
     }
 
@@ -4009,39 +4011,62 @@
     setTimeout(()=>{try{maybeShowGrowlogPushPrompt();}catch(e){}},1200);
   }
 
-  async function renderParentToday(){
-    if(!activeChild || !activeClass){
+  // V122: keep the latest available lesson record and assigned media visible between lessons.
+  let parentLatestRenderSeq122=0;
+  function latestParentLessonDate122(dates,today){
+    return dates.filter(d=>typeof d==="string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && d<=today).sort().pop()||null;
+  }
+  async function renderParentToday(course=activeClass,{completed=false}={}){
+    const seq=++parentLatestRenderSeq122;
+    const child=activeChild, today=todayISO(), currentClassId=activeClass?.id||null;
+    const current=()=>seq===parentLatestRenderSeq122 && activeChild?.id===child?.id && (activeClass?.id||null)===currentClassId;
+    if(!child||!course){
       $("parentTodayContent")?.classList.add("hide");
       $("parentAbsentNotice")?.classList.add("hide");
       return;
     }
-    const date=todayISO();
-    const {data:att}=await db.from("attendance")
-      .select("status").eq("child_id",activeChild.id).eq("class_id",activeClass.id).eq("lesson_date",date).maybeSingle();
-
-    if(att?.status==="absent"){
-      $("parentTodayContent")?.classList.add("hide");
-      $("parentAbsentNotice")?.classList.remove("hide");
-      if($("parentHeroTitle")) $("parentHeroTitle").textContent=shortName(activeChild.name)+"는 오늘 수업에 참여하지 못했어요. 😢";
-      if($("parentHeroText")) $("parentHeroText").textContent="다음시간에는 꼭 만나요";
-      return;
-    }
-
+    $("parentTodayContent")?.classList.add("hide");
     $("parentAbsentNotice")?.classList.add("hide");
+    const [recordRes,photoRes,attRes]=await Promise.all([
+      db.from("growth_records").select("*").eq("child_id",child.id).eq("class_id",course.id).lte("lesson_date",today).order("lesson_date",{ascending:false}).limit(1),
+      db.from("photo_assignments").select("photo_id,photos!inner(id,storage_path,thumbnail_path,lesson_date,class_id)").eq("child_id",child.id).eq("photos.class_id",course.id).lte("photos.lesson_date",today),
+      db.from("attendance").select("status,lesson_date").eq("child_id",child.id).eq("class_id",course.id).eq("lesson_date",today).maybeSingle()
+    ]);
+    if(!current())return;
+    if(recordRes.error||photoRes.error){
+      $("parentTodayContent")?.classList.remove("hide");
+      if($("parentBehaviorText"))$("parentBehaviorText").textContent="수업 기록을 불러오지 못했어요.";
+      if($("parentBehaviorDesc"))$("parentBehaviorDesc").textContent="화면을 새로고침하여 다시 확인해주세요.";
+      if($("parentGrowthArea"))$("parentGrowthArea").textContent="-";
+      if($("parentMissionText"))$("parentMissionText").textContent="";
+      if($("parentExpansionList"))$("parentExpansionList").innerHTML="";
+      if($("parentGrowthDate122"))$("parentGrowthDate122").textContent="";
+      if($("parentPhotoCaption"))$("parentPhotoCaption").textContent="";
+      v74RenderParent("");resetParentPhotoBulkState();
+      if($("parentActivityPhotos"))$("parentActivityPhotos").innerHTML='<div class="photo-empty">활동자료를 다시 불러와 주세요.</div>';
+      syncParentPhotoBulkToolbar();return;
+    }
+    const record=recordRes.data?.[0]||null;
+    const assignments=(photoRes.data||[]).filter(x=>x.photos?.class_id===course.id);
+    const photoDate=latestParentLessonDate122(assignments.map(x=>x.photos?.lesson_date),today);
+    const latest=latestParentLessonDate122([record?.lesson_date,photoDate],today);
+    if(completed){
+      const end=course.end_date||latest;
+      if(!end||end<seoulISODate(-14)||end>today||!latest)return;
+    }
+    const absent=!completed&&attRes.data?.status==="absent";
+    if(absent){
+      $("parentAbsentNotice")?.classList.remove("hide");
+      if($("parentHeroTitle"))$("parentHeroTitle").textContent=shortName(child.name)+"는 오늘 수업에 참여하지 못했어요. 😢";
+      if($("parentHeroText"))$("parentHeroText").textContent=latest?"지난 수업의 성장기록도 함께 확인할 수 있어요.":"다음시간에는 꼭 만나요";
+      if(!latest)return;
+    }else if(!completed){
+      if($("parentHeroTitle"))$("parentHeroTitle").textContent=shortName(child.name)+(latest===today?"의 오늘을 기록했어요. 😊":latest?"의 최근 수업을 기록했어요. 😊":"의 성장기록을 기다리고 있어요. 🌱");
+      if($("parentHeroText"))$("parentHeroText").textContent=latest?"새로운 수업 기록이 등록되기 전까지 최근 기록을 확인할 수 있어요.":"수업 속 작은 좋은 행동을 한 줄씩 쌓아갑니다.";
+    }
     $("parentTodayContent")?.classList.remove("hide");
-
-    // 결석에서 출석으로 다시 변경되었을 때
-    // 결석용 문구가 화면에 남지 않도록 출석 상태 문구를 확실히 복원합니다.
-    if($("parentHeroTitle")){
-      $("parentHeroTitle").textContent=shortName(activeChild.name)+"의 오늘을 기록했어요. 😊";
-    }
-    if($("parentHeroText")){
-      $("parentHeroText").textContent="수업 속 작은 좋은 행동을 한 줄씩 쌓아갑니다.";
-    }
-
-    const {data:record}=await db.from("growth_records")
-      .select("*").eq("child_id",activeChild.id).eq("class_id",activeClass.id).eq("lesson_date",date).maybeSingle();
-
+    if($("parentGrowthDate122"))$("parentGrowthDate122").textContent=record?.lesson_date?record.lesson_date+" 수업 기록":"아직 등록된 성장기록이 없어요.";
+    if($("parentPhotoCaption"))$("parentPhotoCaption").textContent=photoDate?photoDate+" 수업 · 연결된 아이의 활동자료입니다.":"연결된 활동자료가 아직 없습니다.";
     if(record){
       markParentRecordViewedForPwa();
       if($("parentGrowthArea")){
@@ -4056,13 +4081,14 @@
       const ex=Array.isArray(record.expansion_questions)?record.expansion_questions:[];
       if($("parentExpansionList")) $("parentExpansionList").innerHTML=ex.map(x=>`<li>${escape(x)}</li>`).join("");
     }else{
+      if($("parentGrowthArea")) $("parentGrowthArea").textContent="-";
       v74RenderParent("");
-      if($("parentBehaviorText")) $("parentBehaviorText").textContent="오늘의 성장기록을 기다리고 있어요.";
+      if($("parentBehaviorText")) $("parentBehaviorText").textContent="성장기록을 기다리고 있어요.";
       if($("parentBehaviorDesc")) $("parentBehaviorDesc").textContent="강사님이 기록을 저장하면 이곳에 바로 보여요.";
       if($("parentMissionText")) $("parentMissionText").textContent="수업 기록이 등록되면 질문 미션도 함께 보여요.";
       if($("parentExpansionList")) $("parentExpansionList").innerHTML="";
     }
-    await renderParentPhotos(date);
+    await renderParentPhotos(photoDate,{child,course,assignments,current});
   }
 
   function isVideoMedia(value){
@@ -4607,18 +4633,22 @@
     return saveParentPhotoItems(parentPhotoBulkItems,$("parentPhotoSaveAllBtn"),"Growlog 전체 활동자료");
   };
 
-  async function renderParentPhotos(date){
+  async function renderParentPhotos(date,{child=activeChild,course=activeClass,assignments=null,current=()=>true}={}){
     const pool=$("parentActivityPhotos");
     if(!pool) return;
     resetParentPhotoBulkState();
     pool.innerHTML='<div class="photo-empty">📷 활동사진 불러오는 중...</div>';
-    const {data,error}=await db.from("photo_assignments")
-      .select("photo_id,photos(id,storage_path,thumbnail_path,lesson_date,class_id)")
-      .eq("child_id",activeChild.id);
-    if(error) throw error;
-    const rows=(data||[]).filter(x=>x.photos?.lesson_date===date && x.photos?.class_id===activeClass.id);
+    if(!child||!course||!current())return;
+    let data=assignments;
+    if(data===null){
+      const result=await db.from("photo_assignments").select("photo_id,photos(id,storage_path,thumbnail_path,lesson_date,class_id)").eq("child_id",child.id);
+      if(result.error)throw result.error;
+      data=result.data;
+    }
+    if(!current())return;
+    const rows=(data||[]).filter(x=>date && x.photos?.lesson_date===date && x.photos?.class_id===course.id);
     if(!rows.length){
-      pool.innerHTML='<div class="photo-empty">오늘 연결된 활동사진·동영상이 아직 없습니다.</div>';
+      pool.innerHTML='<div class="photo-empty">연결된 활동사진·동영상이 아직 없습니다.</div>';
       syncParentPhotoBulkToolbar();
       return;
     }
@@ -4627,6 +4657,7 @@
 
     // 목록에서는 가벼운 썸네일 주소를 한 번에 받아 빠르게 보여주고, 원본은 보기/저장할 때만 불러옵니다.
     const fastRows=await signedThumbnailListFast(rows.map(x=>x.photos));
+    if(!current())return;
     const fastById=new Map(fastRows.map(x=>[x.id,x]));
     pool.innerHTML="";
 
