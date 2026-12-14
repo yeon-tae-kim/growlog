@@ -897,6 +897,36 @@
     }
   }
 
+  // V125: translate server errors at the notification boundary; never show raw diagnostics to parents.
+  function koreanError125(value){
+    const raw=String(value?.message||value||'').trim();
+    const rules=[
+      [/exceed_storage_size_quota|storage size quota/i,'저장공간 사용량 한도를 초과해 서비스가 일시 제한되었습니다. 회사 관리자에게 문의해주세요.'],
+      [/service for this project is restricted|spend cap|quota exceeded|exceed_\w+_quota/i,'서비스 사용량 한도로 이용이 일시 제한되었습니다. 회사 관리자에게 문의해주세요.'],
+      [/invalid login credentials/i,'이메일 또는 비밀번호를 확인해주세요.'],
+      [/email not confirmed/i,'이메일 인증을 완료해주세요.'],
+      [/user already registered|already registered/i,'이미 가입된 계정입니다. 기존 계정으로 로그인해주세요.'],
+      [/user not found/i,'가입된 계정을 찾을 수 없습니다.'],
+      [/rate limit|too many requests|too many attempts|429 too/i,'요청이 너무 많습니다. 잠시 후 다시 시도해주세요.'],
+      [/failed to fetch|networkerror|network error|load failed|fetch failed|network request failed|econnreset|timeout|timed out|aborterror|connection refused/i,'네트워크 또는 서버 연결이 불안정합니다. 인터넷 연결을 확인하고 다시 시도해주세요.'],
+      [/jwt expired|invalid jwt|refresh token|session expired|not authenticated|unauthorized/i,'로그인 정보가 만료되었거나 인증에 실패했습니다. 다시 로그인해주세요.'],
+      [/row.level security|permission denied|forbidden|42501|not allowed/i,'이 작업을 수행할 권한이 없습니다. 담당 관리자에게 문의해주세요.'],
+      [/duplicate key|unique constraint|23505|already exists/i,'이미 등록된 정보입니다. 기존 정보를 확인해주세요.'],
+      [/foreign key|23503/i,'연결된 정보를 확인해야 합니다. 관리자에게 문의해주세요.'],
+      [/not.null constraint|23502|required field/i,'필수 입력 정보를 확인해주세요.'],
+      [/schema cache|does not exist|could not find the function|42702|42883|pgrst/i,'서비스 설정을 확인해야 합니다. 관리자에게 문의해주세요.'],
+      [/payload too large|file too large|maximum allowed size|entity too large|413/i,'파일 용량이 너무 큽니다. 용량을 줄여 다시 시도해주세요.'],
+      [/unsupported media|invalid mime|mime type/i,'지원하지 않는 파일 형식입니다. 다른 파일을 선택해주세요.'],
+      [/functionshttperror|edge function|non-2xx|internal server error|bad gateway|service unavailable|unexpected token|syntax error/i,'서버 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.']
+    ];
+    for(const [re,msg] of rules)if(re.test(raw))return msg;
+    // Keep authored Korean notifications; replace appended English technical errors.
+    const split=raw.match(/^([\s\S]*?[가-힣][\s\S]*?)\s*[:·]\s*([A-Za-z][\s\S]*)$/);
+    if(split&&/\b(error|failed|invalid|cannot|could not|constraint|exception|undefined|null|denied|missing|unexpected|not found|not supported|not permitted|violates)\b/i.test(split[2]))return split[1].trim()+': 처리 중 오류가 발생했습니다. 관리자에게 문의해주세요.';
+    if(!/[가-힣]/.test(raw)&&/[A-Za-z]/.test(raw))return '처리 중 오류가 발생했습니다. 잠시 후 다시 시도하거나 관리자에게 문의해주세요.';
+    return raw||'처리 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.';
+  }
+  window.growlogKoreanError125=koreanError125;
   let authTopAlertTimer=null;
   function showAuthTopAlert(msg,duration=4200){
     let box=document.getElementById("growlogAuthTopAlert");
@@ -910,7 +940,7 @@
       // DOM 가장 마지막으로 다시 붙여 어떤 팝업/백드롭보다 뒤 레이어에 놓이지 않도록 합니다.
       document.body.appendChild(box);
     }
-    box.textContent=String(msg||"");
+    box.textContent=koreanError125(msg);
     box.classList.remove("show");
     void box.offsetWidth;
     box.classList.add("show");
@@ -919,6 +949,7 @@
   }
 
   function notify(msg){
+    msg=koreanError125(msg);
     if(document.body.classList.contains("auth-modal-open")){
       showAuthTopAlert(msg);
       return;
@@ -933,7 +964,7 @@
     if (!main) return;
     const div = document.createElement("div");
     div.className = "prod-setup-error";
-    div.innerHTML = "<b>Growlog 설정이 필요합니다.</b><br>"+escape(message);
+    div.innerHTML = "<b>Growlog 설정이 필요합니다.</b><br>"+escape(koreanError125(message));
     main.prepend(div);
   }
 
@@ -1839,7 +1870,7 @@
     if(lower.includes("rate limit") || lower.includes("too many")){
       return "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.";
     }
-    return (mode==="signup"?"회원가입 오류: ":"로그인 오류: ")+(msg||"잠시 후 다시 시도해주세요.");
+    return (mode==="signup"?"회원가입 오류: ":"로그인 오류: ")+koreanError125(msg);
   }
 
   function recoveryInputPayload(){
@@ -3110,7 +3141,7 @@
     }
 
     const rows=enrollments||[];
-    const hasRegular=rows.some(e=>e.active && e.classes && !isTrialClass(e.classes) && e.classes.status!=="종료");
+    const hasRegular=rows.some(e=>e.classes && !isTrialClass(e.classes));
     const hasTrialHistory=rows.some(e=>e.classes && isTrialClass(e.classes));
     const fromTrialQr=(await isTrialJoinCode(joinCodeFromUrl())) || hasTrialEntrySession();
     if(!ctx123.current())return;
@@ -3973,6 +4004,20 @@
     if(!current())return;
     if(e1) throw e1;
 
+    // V125: fetch only limited metadata for the child's own inaccessible historical classes.
+    if(profile?.role==="parent" && (enrollments||[]).some(e=>!e.classes)){
+      const {data:historyMeta,error:historyError}=await db.rpc("parent_history_metadata_v125",{p_child:child.id});
+      if(!current())return;
+      if(historyError){notify("지난 수강반 정보 조회 실패: "+(historyError.message||historyError));}
+      else{
+        const map=new Map((historyMeta||[]).map(m=>[m.class_id,m]));
+        for(const e of (enrollments||[])){
+          if(e.classes||!map.has(e.class_id))continue;
+          const m=map.get(e.class_id);
+          e.classes={id:e.class_id,term:m.term,program:m.program,status:"종료",centers:{name:m.center_name,is_trial:m.is_trial===true},history_only_v125:true};
+        }
+      }
+    }
     parentTrialEnrollments=(enrollments||[]).filter(e=>e.active && e.classes && isTrialClass(e.classes));
     const parentTabAccess=await updateParentMainTabsVisibility(enrollments||[]);
     if(!current())return;
@@ -4032,7 +4077,7 @@
 
     parentActiveEnrollments=(enrollments||[]).filter(e=>e.active && e.classes && !isTrialClass(e.classes) && e.classes.status!=="종료");
 
-    const endedEnrollments=(enrollments||[]).filter(e=>e.classes?.status==="종료" && !isTrialClass(e.classes));
+    const endedEnrollments=(enrollments||[]).filter(e=>e.classes?.status==="종료" && !e.classes.history_only_v125 && !isTrialClass(e.classes));
     const latestEnded=endedEnrollments[0]||null;
     const endedAt=latestEnded?new Date(latestEnded.created_at||0).getTime():0;
     const hasNewerActiveAfterCompletion=latestEnded && parentActiveEnrollments.some(e=>
@@ -4881,10 +4926,11 @@
       const anchors=[c.start_date,c.end_date,active?today:null,classDates.at(-1),enr.created_at?.slice(0,10)];
       // Prefer the current calendar season for an operating class when its label matches.
       if(active&&todaySeason?.term===c.term&&(!c.start_date||c.start_date<=today)&&(!c.end_date||c.end_date>=today))anchors.unshift(today);
-      const currentSeason=anchors.map(historySeason124).find(h=>h?.term===c.term);
+      const currentSeason=c.history_only_v125?null:anchors.map(historySeason124).find(h=>h?.term===c.term);
       if(currentSeason)seasons.set(currentSeason.key,currentSeason);
       for(const h of seasons.values())groups.push({enr,label:h.label,active:active&&h.key===currentSeason?.key,sort:h.start,season:h});
-      if(!currentSeason)groups.push({enr,label:c.term,active,sort:c.start_date||today,unresolved:true});
+      if(!currentSeason&&!c.history_only_v125)groups.push({enr,label:c.term,active,sort:c.start_date||today,unresolved:true});
+      if(c.history_only_v125&&!seasons.size)groups.push({enr,label:"지난 수강",active:false,sort:"",unresolved:true});
     }
     return groups.sort((a,b)=>Number(b.active)-Number(a.active)||String(b.sort).localeCompare(String(a.sort)));
   }

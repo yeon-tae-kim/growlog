@@ -10029,7 +10029,7 @@ function submitParentInquiry(){
 }
 
 function chip(el){el.parentElement.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));el.classList.add("on")}
-function toast(m,duration=3600){let t=document.getElementById("toast");if(!t)return;t.textContent=m;t.classList.add("show");clearTimeout(window.tt);window.tt=setTimeout(()=>t.classList.remove("show"),duration)}
+function toast(m,duration=3600){let t=document.getElementById("toast");if(!t)return;t.textContent=window.growlogKoreanError125?window.growlogKoreanError125(m):m;t.classList.add("show");clearTimeout(window.tt);window.tt=setTimeout(()=>t.classList.remove("show"),duration)}
 async function copyName(){
   const value=(document.getElementById("parentFeeDepositor")?.textContent || "성북점_김지호").trim();
   let copied=false;
@@ -11590,7 +11590,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=124"></script>
+<script src="./app.js?v=125"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
