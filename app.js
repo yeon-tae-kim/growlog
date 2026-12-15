@@ -6023,6 +6023,15 @@
   }
 
 
+  // V126: display the same year-based age convention as the relationship class.
+  function teacherAgeLabel126(birthDate,lessonDate){
+    const birth=String(birthDate||"").trim(), ref=String(lessonDate||todayISO());
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(birth)||!/^\d{4}-\d{2}-\d{2}$/.test(ref))return "나이 미등록";
+    const d=new Date(birth+"T00:00:00Z");
+    if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==birth||birth>ref)return "나이 미등록";
+    const age=Number(ref.slice(0,4))-Number(birth.slice(0,4))+1;
+    return age>=1&&age<=120?`${age}세`:"나이 미등록";
+  }
   function teacherRosterBirthLabel(birthDate){
     const raw=String(birthDate||"").trim();
     const m=raw.match(/^\d{4}-(\d{2})-(\d{2})$/);
@@ -6129,6 +6138,11 @@
         nameSpan.className="student-tab-name";
         nameSpan.textContent=c.name;
         b.appendChild(nameSpan);
+        const ageSpan=document.createElement("span");
+        ageSpan.className="teacher-age-v126";
+        ageSpan.textContent=teacherAgeLabel126(c.birth_date,activeLessonDate);
+        ageSpan.title="수업 연도 기준 세는나이";
+        b.appendChild(ageSpan);
         if(c._teacherDuplicateName){
           const birthSpan=document.createElement("span");
           birthSpan.className="student-duplicate-birth";
@@ -7202,6 +7216,10 @@
     loadingStudentRecord=true;
 
     if($("activeStudentName")) $("activeStudentName").textContent=name+" 성장 기록";
+    if($("activeStudentAge126")) $("activeStudentAge126").textContent=teacherAgeLabel126(st.birthDate,activeLessonDate);
+    if($("teacherStickyDate126")) $("teacherStickyDate126").textContent=activeLessonDate||"";
+    const top=document.querySelector("body > .top")||document.querySelector(".top");
+    if(top){const h=top.getBoundingClientRect().height;document.documentElement.style.setProperty("--teacher-sticky-top126",`${Math.max(8,Math.ceil(h)+8)}px`);}
     selectedGrowthArea=renderTeacherGrowthAreaOptionsProd(st.growthArea);
     st.growthArea=selectedGrowthArea;
 
@@ -7296,8 +7314,15 @@
       "</ol>";
   };
 
+  let teacherSaveBusy126=false;
   window.saveCurrentStudentRecord=async function(){
-    const st=studentRecordState[currentTeacherStudent];
+    if(teacherSaveBusy126)return notify("저장 중입니다. 잠시 후 다시 시도해주세요.");
+    const studentKey=currentTeacherStudent, st=studentRecordState[studentKey];
+    const classId=activeClass?.id, lessonDate=activeLessonDate;
+    const panel=$("lessonStudentPanel");
+    if(!panel?.classList.contains("on")||!panel.getClientRects().length)return notify("기록할 아이를 먼저 선택해주세요.");
+    const selectedTab=$("lessonStudentTabs")?.querySelector("button.student-name-tab.on");
+    if(!selectedTab||selectedTab.dataset.student!==studentKey||!st?.childId)return notify("아이를 다시 선택한 뒤 저장해주세요.");
     if(activeClass?.status==="종료") return notify("종료된 수업은 이전 기록 열람만 가능합니다.");
     if(!st||!activeClass||!activeLessonDate) return notify("먼저 기록할 수업일을 선택해주세요.");
     if(st.absent) return notify("결석 처리된 아이는 성장기록을 저장하지 않습니다.");
@@ -7332,16 +7357,18 @@
           ...relationMeta
         })
       };
+      teacherSaveBusy126=true;
+      const saveButton=$("studentSaveButton");if(saveButton){saveButton.disabled=true;saveButton.textContent="저장 중…";}
       const {error}=await db.from("growth_records").upsert(payload,{onConflict:"class_id,child_id,lesson_date"});
       if(error) throw error;
-      await db.from("attendance").upsert({class_id:activeClass.id,child_id:st.childId,lesson_date:activeLessonDate,status:"present"},{onConflict:"class_id,child_id,lesson_date"});
+      await db.from("attendance").upsert({class_id:classId,child_id:payload.child_id,lesson_date:lessonDate,status:"present"},{onConflict:"class_id,child_id,lesson_date"});
 
       // v80: 저장 완료 시 학부모 알림함을 만들고, 푸시 허용 기기에는 백그라운드 알림을 보냅니다.
       try{
         const {data:notificationId,error:notificationError}=await db.rpc("create_parent_lesson_notification",{
-          p_child_id:st.childId,
-          p_class_id:activeClass.id,
-          p_lesson_date:activeLessonDate
+          p_child_id:payload.child_id,
+          p_class_id:classId,
+          p_lesson_date:lessonDate
         });
         if(notificationError)throw notificationError;
         if(notificationId){
@@ -7356,11 +7383,14 @@
         console.warn("parent notification:",notificationError?.message||notificationError);
       }
 
-      st.complete=true;st.dirty=false;st.absent=false;
-      window.updateStudentEditUI?.(currentTeacherStudent);
-      window.updateLessonProgress?.();
-      notify(currentTeacherStudent+" 기록을 저장했습니다.");
+      if(activeClass?.id===classId&&activeLessonDate===lessonDate&&studentRecordState[studentKey]===st){
+        st.complete=true;st.dirty=false;st.absent=false;
+        window.updateStudentEditUI?.(studentKey);
+        window.updateLessonProgress?.();
+      }
+      notify(studentKey+" 기록을 저장했습니다.");
     }catch(e){notify("기록 저장 실패: "+e.message);}
+    finally{teacherSaveBusy126=false;window.updateStudentEditUI?.(currentTeacherStudent);}
   };
 
   window.toggleCurrentStudentAbsent=async function(){
