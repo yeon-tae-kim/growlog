@@ -8918,7 +8918,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 </table>
 </div>
 <div class="teacher-panel" id="teacherRefund128Panel">
-<div class="hero"><div><span class="badge">대여비 환불요청</span><h1>대여비 환불요청</h1><p>담당 블럭동화·블럭과학 수강생의 환불 정보를 관리자에게 전달합니다. 실제 송금은 관리자가 별도로 진행합니다.</p></div></div>
+<div class="hero"><div><span class="badge">대여비 환불요청</span><h1>대여비 환불요청</h1><p>담당 정규 수업반 수강생의 대여비 환불 정보를 관리자에게 전달합니다. 실제 송금은 관리자가 별도로 진행합니다.</p></div></div>
 <div class="card"><div id="refund128TeacherStatus" role="status" aria-live="polite" class="muted"></div>
 <form id="refund128Form" autocomplete="off" onsubmit="event.preventDefault(); submitRefund128();">
 <label for="refund128Search">수강생 검색</label><input id="refund128Search" type="search" placeholder="아이 이름, 학부모 이름, 센터" oninput="filterRefund128Choices()" style="width:100%">
@@ -8927,7 +8927,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="refund128-grid"><label>은행명<input id="refund128Bank" required maxlength="40" placeholder="은행명"></label><label>예금주<input id="refund128Holder" required maxlength="80" placeholder="예금주"></label><label class="refund128-wide">계좌번호<input id="refund128Account" required type="text" inputmode="numeric" maxlength="40" placeholder="숫자 또는 하이픈" autocomplete="off"></label><label>환불 회차 수<input id="refund128Count" type="number" min="1" max="100" step="1" required oninput="calcRefund128()" placeholder="예: 3"></label><label>회차당 금액 (원)<input id="refund128Unit" type="number" min="1" max="1000000" step="1" required oninput="calcRefund128()" placeholder="예: 5000"></label></div>
 <p style="font-size:18px;font-weight:700">총 환불 요청 금액: <span id="refund128Total">0원</span></p>
 <label style="display:flex;align-items:center;gap:8px;margin:12px 0"><input id="refund128Confirmed" type="checkbox" required style="appearance:auto;-webkit-appearance:checkbox;width:14px;height:14px;min-width:14px;min-height:14px;accent-color:#2f6fed">계좌 및 환불 정보를 학부모와 확인했습니다.</label>
-<button id="refund128Send" type="submit" class="btn">관리자 페이지로 전송</button>
+<button id="refund128Send" type="submit" class="btn" disabled>관리자 페이지로 전송</button>
 </form></div>
 <div class="card"><h2>내 환불 요청 내역</h2><button type="button" class="btn ghost small" onclick="refreshRefund128Teacher()">새로고침</button><div id="refund128TeacherList"></div></div></div>
 <style>.refund128-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.refund128-grid label{min-width:0}.refund128-grid input{width:100%;box-sizing:border-box}.refund128-wide{grid-column:1/-1}.refund128-item{padding:12px 0;border-bottom:1px solid #e1e5e8;overflow-wrap:anywhere}.refund128-item p{margin:5px 0}.refund128-item details{margin:8px 0}.refund128-alert{margin-bottom:12px;padding:12px 15px;border:1px solid #ddc48f;border-radius:12px;background:#fff8e8;color:#71480a;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.refund128-alert[hidden]{display:none!important}@media(max-width:480px){.refund128-grid{grid-template-columns:minmax(0,1fr)}.refund128-wide{grid-column:auto}}</style>
@@ -11633,7 +11633,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=128"></script>
+<script src="./app.js?v=129"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
