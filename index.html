@@ -8642,10 +8642,11 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <button class="on" id="teacherRecordTab" onclick="showTeacherPanel('records')" type="button">수업기록</button>
 <button id="teacherInquiryTab" onclick="showTeacherPanel('inquiries')" type="button">학부모 문의 <span class="badge warn" id="teacherUnreadCount" style="margin-left:4px">1</span></button>
 <button id="teacherParentInfoTab" onclick="showTeacherPanel('parentinfo')" type="button">학부모 정보</button>
-<button id="teacherMultiTab" onclick="showTeacherPanel('multi')" type="button">수강생 관리</button>
+<button id="teacherJoinTab" onclick="showTeacherPanel('join')" type="button">학부모 회원가입링크</button>
 <button id="teacherFeeTab" onclick="showTeacherPanel('fees')" type="button">블럭키트 대여비</button>
-<button id="teacherJoinTab" onclick="showTeacherPanel('join')" type="button">가입링크</button>
+<button id="teacherRefund128Tab" onclick="showTeacherPanel('refund128')" type="button">대여비 환불요청</button>
 <button id="teacherRoster117Tab" onclick="showTeacherPanel('roster117')" type="button">수강생 명부</button>
+<button id="teacherMultiTab" onclick="showTeacherPanel('multi')" type="button">수강생 수업추가</button>
 </div>
 <div class="teacher-panel on" id="teacherRecordsPanel">
 <div class="teacher-class-select" id="teacherClassSelectView">
@@ -8884,8 +8885,8 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="teacher-panel" id="teacherMultiPanel">
 <div class="hero">
 <div>
-<span class="badge">수강생 관리</span>
-<h1>내 반 수강생 관리</h1>
+<span class="badge">수강생 수업추가</span>
+<h1>내 반 수강생 수업추가</h1>
 <p>기존 수강생은 그대로 이어지고, 수강 중단한 아이만 해당 반에서 해제할 수 있어요. 중단 후 1년간 보관되며, 그동안 재수강이 없으면 아이 정보와 연결 기록이 자동 삭제됩니다.</p>
 </div>
 </div>
@@ -8916,8 +8917,22 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <tbody></tbody>
 </table>
 </div>
+<div class="teacher-panel" id="teacherRefund128Panel">
+<div class="hero"><div><span class="badge">대여비 환불요청</span><h1>대여비 환불요청</h1><p>담당 블럭동화·블럭과학 수강생의 환불 정보를 관리자에게 전달합니다. 실제 송금은 관리자가 별도로 진행합니다.</p></div></div>
+<div class="card"><div id="refund128TeacherStatus" role="status" aria-live="polite" class="muted"></div>
+<form id="refund128Form" autocomplete="off" onsubmit="event.preventDefault(); submitRefund128();">
+<label for="refund128Search">수강생 검색</label><input id="refund128Search" type="search" placeholder="아이 이름, 학부모 이름, 센터" oninput="filterRefund128Choices()" style="width:100%">
+<label for="refund128Choice">수강생 · 학부모 선택</label><select id="refund128Choice" required onchange="selectRefund128Choice()" style="width:100%"><option value="">수강생을 선택해주세요</option></select>
+<div id="refund128Contact" class="muted" style="padding:12px 0;white-space:pre-line"></div>
+<div class="refund128-grid"><label>은행명<input id="refund128Bank" required maxlength="40" placeholder="은행명"></label><label>예금주<input id="refund128Holder" required maxlength="80" placeholder="예금주"></label><label class="refund128-wide">계좌번호<input id="refund128Account" required type="text" inputmode="numeric" maxlength="40" placeholder="숫자 또는 하이픈" autocomplete="off"></label><label>환불 회차 수<input id="refund128Count" type="number" min="1" max="100" step="1" required oninput="calcRefund128()" placeholder="예: 3"></label><label>회차당 금액 (원)<input id="refund128Unit" type="number" min="1" max="1000000" step="1" required oninput="calcRefund128()" placeholder="예: 5000"></label></div>
+<p style="font-size:18px;font-weight:700">총 환불 요청 금액: <span id="refund128Total">0원</span></p>
+<label style="display:flex;align-items:center;gap:8px;margin:12px 0"><input id="refund128Confirmed" type="checkbox" required style="appearance:auto;-webkit-appearance:checkbox;width:14px;height:14px;min-width:14px;min-height:14px;accent-color:#2f6fed">계좌 및 환불 정보를 학부모와 확인했습니다.</label>
+<button id="refund128Send" type="submit" class="btn">관리자 페이지로 전송</button>
+</form></div>
+<div class="card"><h2>내 환불 요청 내역</h2><button type="button" class="btn ghost small" onclick="refreshRefund128Teacher()">새로고침</button><div id="refund128TeacherList"></div></div></div>
+<style>.refund128-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.refund128-grid label{min-width:0}.refund128-grid input{width:100%;box-sizing:border-box}.refund128-wide{grid-column:1/-1}.refund128-item{padding:12px 0;border-bottom:1px solid #e1e5e8;overflow-wrap:anywhere}.refund128-item p{margin:5px 0}.refund128-item details{margin:8px 0}.refund128-alert{margin-bottom:12px;padding:12px 15px;border:1px solid #ddc48f;border-radius:12px;background:#fff8e8;color:#71480a;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.refund128-alert[hidden]{display:none!important}@media(max-width:480px){.refund128-grid{grid-template-columns:minmax(0,1fr)}.refund128-wide{grid-column:auto}}</style>
 <div class="teacher-panel" id="teacherJoinPanel">
-<div class="hero"><div><span class="badge">가입링크</span><h1>내 담당 반 가입링크</h1><p>현재 담당하는 정규 수업반의 가입링크와 QR을 학부모님께 전달할 수 있어요. 기존 회원은 다시 가입하지 않아도 됩니다.</p></div></div>
+<div class="hero"><div><span class="badge">학부모 회원가입링크</span><h1>내 담당 반 학부모 회원가입링크</h1><p>현재 담당하는 정규 수업반의 가입링크와 QR을 학부모님께 전달할 수 있어요. 기존 회원은 다시 가입하지 않아도 됩니다.</p></div></div>
 <div class="card"><div class="join-manager-head"><span id="teacherJoinSummary" aria-live="polite">담당 반 확인 중…</span><button class="btn ghost small" type="button" onclick="refreshTeacherJoinManager()">새로고침</button></div><div id="teacherJoinList"></div></div></div>
 <div class="teacher-panel" id="teacherRoster117Panel">
 <div class="hero"><div><span class="badge">수강생 명부</span><h1>첫 수업 명부 등록</h1><p>담당 반의 센터 명부를 등록하고 보호자 정보를 확인하세요.</p></div></div>
@@ -8928,10 +8943,12 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <section class="role hide" id="admin">
 <div class="hero"><div><span class="badge">관리자</span><h1>Growlog 운영 대시보드</h1><p>회원 · 수업 · 비용 · 성장기록 · 학부모 문의 관리</p></div></div>
 <div class="grid three" style="margin-bottom:16px"><div class="stat"><b id="prodAdminTodayCount">0</b><span>오늘 수업</span></div><div class="stat"><b id="prodAdminTodayRate">0%</b><span>기록 완료율</span></div><div class="stat"><b id="prodAdminUnreadCount">0</b><span>미확인 문의</span></div></div>
+<div id="refund128Alert" class="refund128-alert" hidden><strong id="refund128AlertText">미처리 환불 요청</strong><button class="btn small" type="button" onclick="openRefund128Admin()">확인하기</button></div>
 <div id="adminUnlinkedV115" class="card" style="border:1px solid #ddd;margin-bottom:16px;padding:14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="adminUnlinkedStatusV115" role="status" style="flex:1">아이 미연결 학부모 확인 중…</strong><button type="button" class="btn ghost small" onclick="refreshAdminUnlinkedV115()">새로고침</button></div><details style="margin-top:8px"><summary>미연결 목록 및 연결 복구</summary><p class="muted">특강에서 아이만 등록된 정상 계정은 제외합니다. 보호자 확인 후 연결해주세요.</p><div id="adminUnlinkedListV115"></div></details><small id="adminUnlinkedUpdatedV115" class="muted"></small></div>
 <div class="card">
-<div class="mobile-hint">메뉴를 좌우로 밀어서 더 볼 수 있어요.</div><div class="tabs"><button class="tabbtn on" data-tab="classes">센터 관리</button><button class="tabbtn" data-tab="joinmanager">가입링크 관리</button><button class="tabbtn" data-tab="adminphotos">전체 수업 사진</button><button class="tabbtn" data-tab="recordcheck">강사 기록 점검</button><button class="tabbtn" data-tab="monthly">월간 기록 현황</button><button class="tabbtn" data-tab="members">회원 관리</button><button class="tabbtn" data-tab="loginstats">로그인 현황</button><button class="tabbtn" data-tab="recoverytest">연결 테스트</button><button class="tabbtn" data-tab="multi">수강생 관리</button><button class="tabbtn" data-tab="fees">블럭키트 대여비</button><button class="tabbtn" data-tab="surveys">설문 결과</button><button class="tabbtn" data-tab="versionarchive">버전 보관소</button><button class="tabbtn" data-tab="feedback">학부모 문의</button></div>
+<div class="mobile-hint">메뉴를 좌우로 밀어서 더 볼 수 있어요.</div><div class="tabs"><button class="tabbtn on" data-tab="classes">센터 관리</button><button class="tabbtn" data-tab="joinmanager">가입링크 관리</button><button class="tabbtn" data-tab="adminphotos">전체 수업 사진</button><button class="tabbtn" data-tab="recordcheck">강사 기록 점검</button><button class="tabbtn" data-tab="monthly">월간 기록 현황</button><button class="tabbtn" data-tab="members">회원 관리</button><button class="tabbtn" data-tab="loginstats">로그인 현황</button><button class="tabbtn" data-tab="recoverytest">연결 테스트</button><button class="tabbtn" data-tab="multi">수강생 관리</button><button class="tabbtn" data-tab="fees">블럭키트 대여비</button><button class="tabbtn" data-tab="refund128admin">대여비 환불요청 <span id="refund128Badge" class="badge warn" style="display:none">0</span></button><button class="tabbtn" data-tab="surveys">설문 결과</button><button class="tabbtn" data-tab="versionarchive">버전 보관소</button><button class="tabbtn" data-tab="feedback">학부모 문의</button></div>
 
+<div class="panel" id="refund128admin"><h2>대여비 환불요청 관리</h2><p class="muted">요청 내용을 확인하고 실제 송금 후 완료 처리해주세요. 이 버튼은 송금을 실행하지 않습니다.</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="refund128AdminFilter" onchange="refreshRefund128Admin()"><option value="pending">처리 대기</option><option value="completed">환불 완료</option><option value="rejected">반려</option><option value="all">전체</option></select><button class="btn ghost small" type="button" onclick="refreshRefund128Admin()">새로고침</button></div><p id="refund128AdminStatus" role="status" aria-live="polite" class="muted"></p><div id="refund128AdminList"></div></div>
 <div class="panel" id="versionarchive">
   <div class="version-archive-head">
     <div><span class="badge">인수인계 · 백업</span><h2>Growlog 버전 보관소</h2><p>과거 버전의 변경내용을 확인하고, 최근 버전은 당시 첫 화면을 읽기 전용으로 다시 볼 수 있습니다.</p></div>
@@ -9641,6 +9658,8 @@ document.querySelectorAll(".tabbtn").forEach(b=>b.onclick=()=>{
   document.querySelectorAll(".panel").forEach(x=>x.classList.remove("on"));
   b.classList.add("on");
   document.getElementById(b.dataset.tab).classList.add("on");
+  if(b.dataset.tab!=="refund128admin") window.clearRefund128AdminDetails?.();
+  if(b.dataset.tab==="refund128admin") window.refreshRefund128Admin?.();
   if(b.dataset.tab==="joinmanager" && window.refreshJoinManager) window.refreshJoinManager();
   if(b.dataset.tab==="adminphotos" && window.loadAdminPhotoGallery) window.loadAdminPhotoGallery(true);
   if(b.dataset.tab==="monthly") renderAdminMonthlyTracking();
@@ -9884,6 +9903,10 @@ function backToTeacherClassSelect(){
 }
 
 function showTeacherPanel(panel){
+  const refund128=panel==="refund128";
+  document.getElementById("teacherRefund128Panel")?.classList.toggle("on",refund128);
+  document.getElementById("teacherRefund128Tab")?.classList.toggle("on",refund128);
+  if(refund128) window.refreshRefund128Teacher?.(); else window.clearRefund128Teacher?.();
   const roster117=panel==="roster117";
   document.getElementById("teacherRoster117Panel")?.classList.toggle("on",roster117);
   document.getElementById("teacherRoster117Tab")?.classList.toggle("on",roster117);
@@ -11610,7 +11633,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=127"></script>
+<script src="./app.js?v=128"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>

@@ -980,6 +980,7 @@
   }
 
   function showLanding(){
+    window.clearRefund128Teacher?.(); window.clearRefund128AdminDetails?.(); window.stopRefund128Alert?.();
     window.roster117Reset?.();
     removeAdminPreviewUI();
     hideAllRolePages();
@@ -1371,6 +1372,7 @@
     if (profile.role !== "admin" && role !== profile.role) return;
     if(profile.role!=="admin") removeAdminPreviewUI();
 
+    window.clearRefund128Teacher?.(); window.clearRefund128AdminDetails?.(); window.stopRefund128Alert?.();
     hideAllRolePages();
     $(role)?.classList.remove("hide");
 
@@ -5296,7 +5298,9 @@
       activeTeacherProfile=teachers[0];
       ensureAdminPreviewSelector("teacher",teachers.map(t=>({id:t.id,label:t.name+" 강사"})),async id=>{
         window.roster117Reset?.();
+        window.clearRefund128Teacher?.();
         activeTeacherProfile=teachers.find(t=>t.id===id);
+        if($("teacherRefund128Panel")?.classList.contains("on")) void window.refreshRefund128Teacher?.();
         await loadTeacherClasses();
         await loadTeacherInquiries();
         if($("teacherParentInfoPanel")?.classList.contains("on")) await loadTeacherParentInfo();
@@ -5307,6 +5311,7 @@
       activeTeacherProfile=profile;
     }
     bindBulkUpload();
+    if($("teacherRefund128Panel")?.classList.contains("on")) void window.refreshRefund128Teacher?.();
     await loadTeacherClasses();
     if($("teacherJoinPanel")?.classList.contains("on")) await window.refreshTeacherJoinManager();
     if($("teacherFeePanel")?.classList.contains("on")) await window.refreshTeacherFees();
@@ -8345,6 +8350,8 @@
   if(!recoveryTestFrameMode)window.setInterval(()=>{if(!document.hidden)void refreshAdminUnlinkedV115();},60000);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)void refreshAdminUnlinkedV115();});
   async function loadAdminDashboard(){
+    window.startRefund128Alert?.();
+    if($("refund128admin")?.classList.contains("on")) void window.refreshRefund128Admin?.();
     $("adminLessonVideos")?.remove();
     void renderAdminLessonVideos();
     void refreshAdminUnlinkedV115();
@@ -12459,6 +12466,70 @@ module.exports = QRCode;
   window.roster117Save=async()=>{if(r117Busy||!r117Active())return;const c=r117Current();if(!c||!r117Draft.length)return r117Status('담당 반과 입력할 명부를 확인해주세요.');if(r117Draft.some(x=>x.ocr_test_only))return r117Status('가상 테스트 결과는 운영 명부에 저장할 수 없습니다. 테스트 행을 제외해주세요.');let data;try{data=r117Draft.map(r117Validate);}catch(e){return r117Status(e.message);}const seen=new Set(r117Rows.map(d=>d.child_name+'|'+d.guardian_name+'|'+d.phone));data=data.filter(d=>{const k=d.child_name+'|'+d.guardian_name+'|'+d.phone;if(seen.has(k))return false;seen.add(k);return true;});if(!data.length)return r117Status('모두 기존 명부에 있는 정보입니다.');if(!confirm(`선택한 반에 ${data.length}명의 확인된 정보를 저장할까요?`))return;const owner=r117Scope(),seq=r117Seq;const btn=$("roster117Save");r117Busy=true;btn.disabled=true;try{const result=await r118SaveRows(c,data);if(result===null){r117Status('등록을 취소했습니다. 입력 정보는 유지됩니다.');return;}if(seq!==r117Seq||owner!==r117Scope())return;r117ClearDraft();await r117Load();r117Status('저장 및 성장기록 명단 연결 완료: '+data.length+'명');}catch(e){if(seq===r117Seq)r117Status('저장 실패: '+(e.message||e));}finally{r117Busy=false;btn.disabled=false;}};
   window.roster117Edit=async(id,child_name,guardian_name,phone)=>{const c=r117Current();if(!c||!r117Active())return;const seq=r117Seq;try{const data=r117Validate({child_name,guardian_name,phone});const {data:changed,error}=await db.from('center_roster_v117').update({child_name:data.child_name,guardian_name:data.guardian_name,phone:data.phone}).eq('id',id).eq('class_id',c.id).eq('term',c.term).select('id');if(error)throw error;if(!changed?.length)throw Error('수정 권한 또는 반을 확인해주세요.');if(seq===r117Seq)await r117Load();}catch(e){if(seq===r117Seq)r117Status('수정 실패: '+(e.message||e));}};
   window.roster117Delete=async id=>{const c=r117Current();if(!c||!r117Active()||!confirm('이 명부 항목만 삭제할까요? 아이 계정과 성장기록은 삭제하지 않습니다.'))return;const seq=r117Seq;try{const {data,error}=await db.from('center_roster_v117').delete().eq('id',id).eq('class_id',c.id).eq('term',c.term).select('id');if(error)throw error;if(!data?.length)throw Error('삭제 권한 또는 반을 확인해주세요.');if(seq===r117Seq)await r117Load();}catch(e){if(seq===r117Seq)r117Status('삭제 실패: '+(e.message||e));}};
+
+  // V128: rental refund request. Never persist bank details in local storage.
+  let refund128Choices=[],refund128Seq=0,refund128AdminSeq=0,refund128AlertSeq=0,refund128Busy=false,refund128AlertTimer=null,refund128SelectedKey="";
+  const refund128TeacherActive=()=>profile?.role==='teacher'&&profile.active!==false&&!!session?.user?.id&&session.user.id===profile.id&&!$('teacher')?.classList.contains('hide')&&$('teacherRefund128Panel')?.classList.contains('on');
+  const refund128AdminActive=()=>profile?.role==='admin'&&profile.active!==false&&!!session?.user?.id&&session.user.id===profile.id&&!$('admin')?.classList.contains('hide');
+  const refund128AdminPanel=()=>refund128AdminActive()&&$('refund128admin')?.classList.contains('on');
+  const refund128Money=n=>Number(n||0).toLocaleString('ko-KR')+'원';
+  const refund128Date=d=>d?new Date(d).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'}):'';
+  const refund128Status=s=>({pending:'처리 대기',completed:'환불 완료',rejected:'반려'}[s]||'확인 필요');
+  const refund128Text=(id,t)=>{const el=$(id);if(el)el.textContent=t;};
+  function refund128ResetForm(){ refund128SelectedKey=""; $('refund128Form')?.reset(); refund128Text('refund128Contact',''); refund128Text('refund128Total','0원'); }
+  window.clearRefund128Teacher=()=>{++refund128Seq;refund128Choices=[];refund128ResetForm();$('refund128Choice')?.replaceChildren(new Option('수강생을 선택해주세요',''));$('refund128TeacherList')?.replaceChildren();refund128Text('refund128TeacherStatus','');};
+  window.clearRefund128AdminDetails=()=>{++refund128AdminSeq;$('refund128AdminList')?.replaceChildren();refund128Text('refund128AdminStatus','');};
+  window.filterRefund128Choices=()=>{
+    const sel=$('refund128Choice');if(!sel)return;const old=sel.value,keyword=String($('refund128Search')?.value||'').trim().toLowerCase();sel.replaceChildren(new Option('수강생을 선택해주세요',''));
+    refund128Choices.forEach((r,i)=>{const label=[r.center_name,r.term,r.program,r.schedule,r.child_name,r.parent_name||'보호자 미등록'].filter(Boolean).join(' · ');if(!keyword||label.toLowerCase().includes(keyword))sel.add(new Option(label,String(i)));});
+    if([...sel.options].some(o=>o.value===old))sel.value=old;window.selectRefund128Choice();
+  };
+  window.selectRefund128Choice=()=>{const v=$('refund128Choice')?.value;const r=v===''||v==null?null:refund128Choices[Number(v)];const key=r?[r.class_id,r.child_id,r.parent_id||''].join('|'):'';if(key!==refund128SelectedKey){refund128SelectedKey=key;for(const id of ['refund128Bank','refund128Account','refund128Holder','refund128Count','refund128Unit'])if($(id))$(id).value='';window.calcRefund128();}refund128Text('refund128Contact',r?`아이 이름: ${r.child_name}\n학부모 이름: ${r.parent_name||'미등록'}\n휴대폰 번호: ${r.parent_phone||'미등록'}`:'');if($('refund128Confirmed'))$('refund128Confirmed').checked=false;};
+  function refund128Numbers(){const c=Number($('refund128Count')?.value),u=Number($('refund128Unit')?.value);return Number.isInteger(c)&&c>=1&&c<=100&&Number.isInteger(u)&&u>=1&&u<=1000000?{c,u,total:c*u}:null;}
+  window.calcRefund128=()=>refund128Text('refund128Total',refund128Money(refund128Numbers()?.total));
+  function refund128RenderList(root,rows,admin){
+    root.replaceChildren();if(!rows.length){root.textContent='환불 요청 내역이 없습니다.';return;}
+    for(const r of rows){const el=document.createElement('article');el.className='refund128-item';
+      const head=document.createElement('strong');head.textContent=`${r.child_name} · ${refund128Status(r.status)} · ${refund128Money(r.total_amount)}`;el.append(head);
+      const meta=document.createElement('p');meta.textContent=[r.center_name,r.term,r.program,r.schedule,'요청 강사: '+r.teacher_name].filter(Boolean).join(' · ');el.append(meta);
+      const summary=document.createElement('p');summary.textContent=`${r.session_count}회 × ${refund128Money(r.unit_amount)} | 요청 ${refund128Date(r.created_at)}`+(r.processed_at?' | 처리 '+refund128Date(r.processed_at):'');el.append(summary);
+      if(r.reason){const reason=document.createElement('p');reason.textContent='반려/처리 사유: '+r.reason;el.append(reason);}
+      const detail=document.createElement('details');const label=document.createElement('summary');label.textContent='보호자 및 환불 계좌 확인';detail.append(label);
+      const info=document.createElement('p');info.style.whiteSpace='pre-line';info.textContent=`학부모: ${r.parent_name||'미등록'}\n휴대폰: ${r.parent_phone||'미등록'}\n은행: ${r.bank_name}\n계좌: ${r.account_number}\n예금주: ${r.account_holder}`;detail.append(info);el.append(detail);
+      if(admin&&r.status==='pending'){for(const [status,title] of [['completed','환불 완료'],['rejected','반려']]){const b=document.createElement('button');b.type='button';b.className='btn small '+(status==='rejected'?'ghost':'');b.style.marginRight='8px';b.textContent=title;b.onclick=()=>window.processRefund128(r.id,status,b);el.append(b);}}
+      root.append(el);
+    }
+  }
+  const refund128Fields='id,class_id,child_id,parent_id,teacher_id,center_name,term,program,schedule,child_name,parent_name,parent_phone,teacher_name,bank_name,account_number,account_holder,session_count,unit_amount,total_amount,status,created_at,processed_at,reason';
+  window.refreshRefund128Teacher=async()=>{
+    window.clearRefund128Teacher();const seq=refund128Seq,uid=profile?.id;const current=()=>seq===refund128Seq&&uid===profile?.id&&refund128TeacherActive();
+    if(!current()){refund128Text('refund128TeacherStatus','실제 담당 강사 계정에서만 환불을 요청할 수 있습니다. 관리자 미리보기에서는 등록할 수 없습니다.');if($('refund128Send'))$('refund128Send').disabled=true;return;}
+    $('refund128Send').disabled=true;refund128Text('refund128TeacherStatus','담당 수강생 및 요청 내역을 불러오는 중…');
+    try{const [c,r]=await Promise.all([db.rpc('refund_choices_v128'),db.from('rental_refunds_v128').select(refund128Fields).eq('teacher_id',uid).order('created_at',{ascending:false}).limit(200)]);if(!current())return;if(c.error)throw c.error;if(r.error)throw r.error;refund128Choices=(c.data||[]).sort((a,b)=>(a.center_name+a.child_name).localeCompare(b.center_name+b.child_name,'ko'));window.filterRefund128Choices();refund128RenderList($('refund128TeacherList'),r.data||[],false);refund128Text('refund128TeacherStatus',refund128Choices.length?'환불할 수강생을 선택해주세요.':'환불 요청 가능한 담당 반 수강생이 없습니다.');$('refund128Send').disabled=!refund128Choices.length||refund128Busy;}catch(e){if(current())refund128Text('refund128TeacherStatus','조회 실패: '+koreanError125(e));}
+  };
+  window.submitRefund128=async()=>{
+    if(refund128Busy||!refund128TeacherActive())return;
+    const form=$('refund128Form');if(!form?.reportValidity())return;const v=$('refund128Choice').value,r=v===''?null:refund128Choices[Number(v)],n=refund128Numbers();const bank=$('refund128Bank').value.trim(),account=$('refund128Account').value.trim(),holder=$('refund128Holder').value.trim();
+    if(!r||!n||!bank||!holder||! /^[0-9-]{5,40}$/.test(account)||account.replace(/-/g,'').length<5||account.replace(/-/g,'').length>30||!$('refund128Confirmed').checked){notify('수강생, 계좌번호, 회차 및 금액을 확인해주세요.');return;}
+    if(!confirm(`${r.child_name} 수강생의 환불 ${n.c}회, 총 ${refund128Money(n.total)}을 관리자에게 요청할까요?`))return;
+    const seq=refund128Seq,uid=profile.id;const current=()=>seq===refund128Seq&&profile?.id===uid&&refund128TeacherActive();refund128Busy=true;$('refund128Send').disabled=true;
+    try{const {error}=await db.rpc('refund_submit_v128',{p_class:r.class_id,p_child:r.child_id,p_parent:r.parent_id||null,p_bank:bank,p_account:account,p_holder:holder,p_count:n.c,p_unit:n.u});if(error)throw error;if(current()){refund128ResetForm();notify('관리자에게 환불 요청을 전송했습니다.');await window.refreshRefund128Teacher();}}catch(e){if(current())notify('환불 요청 실패: '+koreanError125(e));}finally{refund128Busy=false;if(refund128TeacherActive())$('refund128Send').disabled=!refund128Choices.length;}
+  };
+  window.stopRefund128Alert=()=>{clearInterval(refund128AlertTimer);refund128AlertTimer=null;++refund128AlertSeq;if($('refund128Alert'))$('refund128Alert').hidden=true;if($('refund128Badge'))$('refund128Badge').style.display='none';};
+  window.refreshRefund128Alert=async()=>{
+    if(!refund128AdminActive())return;const uid=profile.id,seq=++refund128AlertSeq;
+    try{const {count,error}=await db.from('rental_refunds_v128').select('id',{count:'exact',head:true}).eq('status','pending');if(seq!==refund128AlertSeq||uid!==profile?.id||!refund128AdminActive())return;if(error)throw error;const n=count||0;$('refund128Badge').textContent=String(n);$('refund128Badge').style.display=n?'inline-block':'none';$('refund128Alert').hidden=!n;refund128Text('refund128AlertText',`대여비 환불 처리 대기 ${n}건`);}catch(e){if(seq===refund128AlertSeq&&refund128AdminActive()){$('refund128Alert').hidden=false;refund128Text('refund128AlertText','환불 알림 조회 실패 · 새로고침해주세요.');}}
+  };
+  window.startRefund128Alert=()=>{window.stopRefund128Alert();if(!refund128AdminActive())return;void window.refreshRefund128Alert();refund128AlertTimer=setInterval(()=>{if(refund128AdminActive()&&!document.hidden)void window.refreshRefund128Alert();},30000);};
+  window.openRefund128Admin=()=>{if(refund128AdminActive())q('#admin .tabbtn[data-tab="refund128admin"]')?.click();};
+  window.refreshRefund128Admin=async()=>{
+    window.clearRefund128AdminDetails();if(!refund128AdminPanel())return;const seq=refund128AdminSeq,uid=profile.id,current=()=>seq===refund128AdminSeq&&uid===profile?.id&&refund128AdminPanel();refund128Text('refund128AdminStatus','요청 내역을 불러오는 중…');
+    try{const filter=$('refund128AdminFilter').value;let query=db.from('rental_refunds_v128').select(refund128Fields).order('created_at',{ascending:false}).limit(200);if(filter!=='all')query=query.eq('status',filter);const {data,error}=await query;if(!current())return;if(error)throw error;refund128RenderList($('refund128AdminList'),data||[],true);refund128Text('refund128AdminStatus',`조회 ${data?.length||0}건 (최신 최대 200건)`);void window.refreshRefund128Alert();}catch(e){if(current())refund128Text('refund128AdminStatus','조회 실패: '+koreanError125(e));}
+  };
+  window.processRefund128=async(id,status,btn)=>{
+    if(!refund128AdminPanel()||btn.disabled)return;let reason=null;if(status==='completed'){if(!confirm('실제 환불 송금이 완료됐나요? 완료 상태로 변경합니다.'))return;}else{reason=prompt('반려 사유를 입력해주세요. (500자 이내)');if(!reason?.trim()||reason.length>500)return;}
+    const uid=profile.id;btn.disabled=true;try{const {data,error}=await db.rpc('refund_process_v128',{p_id:id,p_status:status,p_reason:reason});if(error)throw error;if(uid===profile?.id&&refund128AdminPanel()){notify(data?'처리 상태를 저장했습니다.':'이미 처리된 요청입니다.');await window.refreshRefund128Admin();}}catch(e){if(uid===profile?.id&&refund128AdminPanel())notify('처리 실패: '+koreanError125(e));}finally{btn.disabled=false;}
+  };
 
   document.addEventListener("DOMContentLoaded",()=>{initTeacherFloat127();init();},{once:true});
 })();
