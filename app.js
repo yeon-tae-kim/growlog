@@ -7314,6 +7314,33 @@
       "</ol>";
   };
 
+  // V127: keep the original save control; show a separate shortcut only after it scrolls above the viewport.
+  function teacherFloatContext127(){
+    const panel=$("lessonStudentPanel"), original=$("teacherOriginalSave127"), main=$("studentSaveButton"), tab=$("lessonStudentTabs")?.querySelector("button.student-name-tab.on"), st=studentRecordState[currentTeacherStudent];
+    if(!panel?.classList.contains("on")||!panel.getClientRects().length||!original?.getClientRects().length||!main||!st?.childId||tab?.dataset.student!==currentTeacherStudent||!activeClass?.id||!activeLessonDate)return null;
+    return {original,main,st,key:currentTeacherStudent,classId:activeClass.id,date:activeLessonDate};
+  }
+  function teacherFloatSync127(){
+    const floating=$("teacherFloatingSave127");if(!floating)return;
+    const ctx=teacherFloatContext127();
+    const header=document.querySelector("body > .top");
+    const top=Math.max(0,header?.getBoundingClientRect().bottom||0);
+    if(!ctx||ctx.original.getBoundingClientRect().bottom>top){floating.hidden=true;return;}
+    $("teacherFloatName127").textContent=$("activeStudentName")?.textContent?.replace(/ 성장 기록$/,"")||ctx.key;
+    $("teacherFloatAge127").textContent=$("activeStudentAge126")?.textContent||"";
+    $("teacherFloatStatus127").textContent=$("studentSaveStatus")?.textContent||"";
+    const button=$("teacherFloatButton127");button.disabled=ctx.main.disabled||teacherSaveBusy126||activeClass.status==="종료";
+    button.textContent=teacherSaveBusy126?"저장 중…":ctx.st.absent?"결석":activeClass.status==="종료"?"열람만 가능":"성장기록 저장";
+    floating.hidden=false;
+  }
+  function initTeacherFloat127(){
+    const floating=$("teacherFloatingSave127"), button=$("teacherFloatButton127");if(!floating||!button)return;
+    let pending=false;const schedule=()=>{if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;teacherFloatSync127();});};
+    window.addEventListener("scroll",schedule,{passive:true,capture:true});window.addEventListener("resize",schedule,{passive:true});
+    const observer=new MutationObserver(schedule);
+    for(const id of ["teacher","teacherRecordsPanel","lessonStudentPanel","lessonStudentTabs","teacherOriginalSave127"]){const el=$(id);if(el)observer.observe(el,{attributes:true,attributeFilter:["class","style","hidden","disabled"],subtree:id==="lessonStudentTabs"||id==="teacherOriginalSave127",childList:id==="lessonStudentTabs"||id==="teacherOriginalSave127",characterData:id==="teacherOriginalSave127"});}
+    button.addEventListener("click",()=>{const ctx=teacherFloatContext127();if(floating.hidden||!ctx||ctx.main.disabled||teacherSaveBusy126)return;ctx.main.click();teacherFloatSync127();});schedule();
+  }
   let teacherSaveBusy126=false;
   window.saveCurrentStudentRecord=async function(){
     if(teacherSaveBusy126)return notify("저장 중입니다. 잠시 후 다시 시도해주세요.");
@@ -12433,5 +12460,5 @@ module.exports = QRCode;
   window.roster117Edit=async(id,child_name,guardian_name,phone)=>{const c=r117Current();if(!c||!r117Active())return;const seq=r117Seq;try{const data=r117Validate({child_name,guardian_name,phone});const {data:changed,error}=await db.from('center_roster_v117').update({child_name:data.child_name,guardian_name:data.guardian_name,phone:data.phone}).eq('id',id).eq('class_id',c.id).eq('term',c.term).select('id');if(error)throw error;if(!changed?.length)throw Error('수정 권한 또는 반을 확인해주세요.');if(seq===r117Seq)await r117Load();}catch(e){if(seq===r117Seq)r117Status('수정 실패: '+(e.message||e));}};
   window.roster117Delete=async id=>{const c=r117Current();if(!c||!r117Active()||!confirm('이 명부 항목만 삭제할까요? 아이 계정과 성장기록은 삭제하지 않습니다.'))return;const seq=r117Seq;try{const {data,error}=await db.from('center_roster_v117').delete().eq('id',id).eq('class_id',c.id).eq('term',c.term).select('id');if(error)throw error;if(!data?.length)throw Error('삭제 권한 또는 반을 확인해주세요.');if(seq===r117Seq)await r117Load();}catch(e){if(seq===r117Seq)r117Status('삭제 실패: '+(e.message||e));}};
 
-  document.addEventListener("DOMContentLoaded",init,{once:true});
+  document.addEventListener("DOMContentLoaded",()=>{initTeacherFloat127();init();},{once:true});
 })();

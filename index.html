@@ -7957,7 +7957,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <style id="growlog-v109-join-manager">.join-manager-inline-qr{flex:0 0 100%;width:100%;box-sizing:border-box;border:1px solid #e0e8e4;border-radius:12px;padding:12px;background:#f8faf9;text-align:center}.join-manager-inline-qr canvas{display:block;width:min(100%,260px);height:auto;margin:12px auto;image-rendering:pixelated}.join-manager-inline-qr .join-manager-actions{justify-content:center}#teacherJoinPanel .btn{white-space:nowrap}.join-manager-group{border:1px solid #e0e8e4;border-radius:14px;padding:12px;margin:12px 0;background:#fff}.join-manager-head,.join-manager-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.join-manager-row{padding:12px 0;border-top:1px solid #edf0ef;margin-top:9px}.join-manager-actions{display:flex;gap:6px;flex-wrap:wrap}.join-manager-row .muted{font-size:12px;margin-top:4px}#joinManagerSummary{font-size:13px}#joinmanager .btn{white-space:nowrap}@media(max-width:600px){.join-manager-row{align-items:flex-start;flex-direction:column}.join-manager-actions{width:100%}}</style>
 <style id="growlog-v126-teacher-sticky">
 #lessonStudentTabs .teacher-age-v126{font-size:11px;font-weight:600;opacity:.82;white-space:nowrap;margin-left:4px}
-#lessonStudentPanel .teacher-sticky-v126{position:sticky;top:var(--teacher-sticky-top126,72px);z-index:9;margin:0 0 14px auto;width:max-content;max-width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 12px;border:1px solid #d4e2d9;border-radius:14px;background:#fff;box-shadow:0 4px 14px rgba(35,62,45,.13)}
+#lessonStudentPanel .teacher-original-v127{position:static;margin:0 0 14px;width:100%;max-width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 12px;border:1px solid #d4e2d9;border-radius:14px;background:#fff;box-shadow:0 4px 14px rgba(35,62,45,.13)}
 #lessonStudentPanel .teacher-sticky-info126{min-width:0;flex:1 1 auto}
 #lessonStudentPanel .teacher-sticky-name126{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 #lessonStudentPanel #activeStudentName{margin:0 0 3px!important;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
@@ -7966,7 +7966,12 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 #lessonStudentPanel #studentSaveButton{flex:0 0 auto;min-height:40px;width:auto;font-size:13px;padding:9px 12px}
 #lessonStudentPanel #studentAbsentButton{width:auto;min-height:26px;font-size:11px;padding:3px 7px}
 #lessonStudentPanel #studentSaveStatus{font-size:11px;display:inline-block}
-@media(max-width:700px){#lessonStudentPanel .teacher-sticky-v126{width:100%;gap:6px;padding:8px;flex-wrap:nowrap}#lessonStudentPanel #activeStudentName{font-size:14px}#lessonStudentPanel #studentSaveButton{font-size:12px;max-width:44%;white-space:normal;padding:8px}#lessonStudentPanel #studentSaveStatus{display:block;margin-top:2px}}
+@media(max-width:700px){#lessonStudentPanel .teacher-original-v127{width:100%;gap:6px;padding:8px;flex-wrap:nowrap}#lessonStudentPanel #activeStudentName{font-size:14px}#lessonStudentPanel #studentSaveButton{font-size:12px;max-width:44%;white-space:normal;padding:8px}#lessonStudentPanel #studentSaveStatus{display:block;margin-top:2px}}
+
+#teacherFloatingSave127[hidden]{display:none!important}
+#teacherFloatingSave127{position:fixed;right:16px;top:var(--teacher-sticky-top126,80px);z-index:9;display:flex;align-items:center;gap:10px;padding:10px 12px;max-width:calc(100vw - 32px);box-sizing:border-box;border:1px solid #d4e2d9;border-radius:12px;background:#fff;box-shadow:0 4px 16px #223c3026}
+#teacherFloatName127{font-weight:700;font-size:14px;overflow-wrap:anywhere}#teacherFloatAge127{font-size:11px;color:#687b70;margin-left:5px}#teacherFloatStatus127{display:block;font-size:11px;color:#687b70}#teacherFloatButton127{font-size:12px;padding:8px 12px;flex-shrink:0;min-height:36px}
+@media(max-width:700px){#teacherFloatingSave127{right:8px;top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 16px);gap:6px;padding:7px 9px}#teacherFloatName127{font-size:13px}#teacherFloatButton127{padding:7px 9px}}
 </style>
 </head>
 <body class="prod-auth-pending">
@@ -8786,7 +8791,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 </div>
 <div class="lesson-work-panel" id="lessonStudentPanel">
 <div class="card">
-<div class="student-record-head teacher-sticky-v126">
+<div class="student-record-head teacher-original-v127" id="teacherOriginalSave127">
 <div class="teacher-sticky-info126">
 <div class="teacher-sticky-name126"><h2 id="activeStudentName">학생 성장 기록</h2><span id="activeStudentAge126" class="teacher-age-v126" title="수업 연도 기준 세는나이"></span></div>
 <span id="teacherStickyDate126" class="teacher-sticky-date126"></span>
@@ -8796,6 +8801,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 </div>
 <button class="btn" id="studentSaveButton" onclick="saveCurrentStudentRecord()" type="button">저장 완료 ✓</button>
 </div>
+<div id="teacherFloatingSave127" hidden aria-label="현재 아이 성장기록 빠른 저장"><div><span id="teacherFloatName127"></span><span id="teacherFloatAge127"></span><span id="teacherFloatStatus127"></span></div><button class="btn" id="teacherFloatButton127" type="button">성장기록 저장</button></div>
 <h3 style="margin-top:16px">1. 오늘 사진·동영상 선택</h3>
 <p class="muted" style="font-size:12px;margin-top:-5px">먼저 전체 사진 탭에서 올린 자료 중 이 아이의 사진·동영상을 선택해주세요.</p>
 <div class="photos" id="childPhotoPicker">
@@ -11604,7 +11610,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=126"></script>
+<script src="./app.js?v=127"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
