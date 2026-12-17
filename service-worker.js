@@ -1,8 +1,8 @@
-const GROWLOG_CACHE = "growlog-pwa-v129";
+const GROWLOG_CACHE = "growlog-pwa-v131";
 const PRECACHE = [
   "./",
   "./index.html",
-  "./app.js?v=129",
+  "./app.js?v=131",
   "./lesson-videos.css?v=46",
   "./manifest.webmanifest",
   "./growlog-icon-192-v39.png",
