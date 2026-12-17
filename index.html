@@ -7955,6 +7955,19 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 #growlogRecoveryDialog .rec-check-row input[type="checkbox"]:focus-visible {outline:2px solid #39875d!important;outline-offset:3px;}
 </style>
 <style id="growlog-v109-join-manager">.join-manager-inline-qr{flex:0 0 100%;width:100%;box-sizing:border-box;border:1px solid #e0e8e4;border-radius:12px;padding:12px;background:#f8faf9;text-align:center}.join-manager-inline-qr canvas{display:block;width:min(100%,260px);height:auto;margin:12px auto;image-rendering:pixelated}.join-manager-inline-qr .join-manager-actions{justify-content:center}#teacherJoinPanel .btn{white-space:nowrap}.join-manager-group{border:1px solid #e0e8e4;border-radius:14px;padding:12px;margin:12px 0;background:#fff}.join-manager-head,.join-manager-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.join-manager-row{padding:12px 0;border-top:1px solid #edf0ef;margin-top:9px}.join-manager-actions{display:flex;gap:6px;flex-wrap:wrap}.join-manager-row .muted{font-size:12px;margin-top:4px}#joinManagerSummary{font-size:13px}#joinmanager .btn{white-space:nowrap}@media(max-width:600px){.join-manager-row{align-items:flex-start;flex-direction:column}.join-manager-actions{width:100%}}</style>
+<style id="growlog-v132-roster-unregistered">
+/* Keep the name, age, selected/completed state and stop button unchanged. */
+#lessonStudentTabs .lesson-student-tab-group{padding-top:9px;}
+#lessonStudentTabs #lessonTabPhotos{margin-top:9px;}
+#lessonStudentTabs .student-name-tab{position:relative;overflow:visible!important;}
+#lessonStudentTabs .teacher-unregistered-v132{
+  position:absolute;top:-9px;left:50%;transform:translateX(-50%);
+  z-index:1;display:block;padding:2px 8px 3px;border-radius:4px 4px 4px 4px;
+  background:var(--re-orange,#f3a33c);color:#50310c!important;
+  font-size:10px;font-weight:850;line-height:1.15;letter-spacing:.02em;white-space:nowrap;
+  pointer-events:none;box-shadow:0 1px 2px rgba(80,49,12,.12);
+}
+</style>
 <style id="growlog-v126-teacher-sticky">
 #lessonStudentTabs .teacher-age-v126{font-size:11px;font-weight:600;opacity:.82;white-space:nowrap;margin-left:4px}
 #lessonStudentPanel .teacher-original-v127{position:static;margin:0 0 14px;width:100%;max-width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 12px;border:1px solid #d4e2d9;border-radius:14px;background:#fff;box-shadow:0 4px 14px rgba(35,62,45,.13)}
@@ -11634,7 +11647,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=131"></script>
+<script src="./app.js?v=132"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>

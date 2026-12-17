@@ -5998,12 +5998,18 @@
 
     const promise=(async()=>{
       let children=[];
-      const rpcStudents=await db.rpc("teacher_class_students",{p_class_id:classId});
+      // V132: authoritative registration state, scoped to this class on the server.
+      let rpcStudents=await db.rpc("teacher_class_students_v132",{p_class_id:classId});
+      if(rpcStudents.error){
+        // Old server / transient error: show the roster, but never guess registration status.
+        rpcStudents=await db.rpc("teacher_class_students",{p_class_id:classId});
+      }
       if(!rpcStudents.error){
         children=(rpcStudents.data||[]).map(x=>({
           id:x.child_id,
           name:x.name,
-          birth_date:x.birth_date
+          birth_date:x.birth_date,
+          roster_unregistered:x.roster_unregistered===true
         }));
       }else{
         const {data,error}=await db.from("enrollments")
@@ -6080,6 +6086,44 @@
     return list;
   }
 
+  // V132: only the confirmed roster-only state shows a ribbon. Do not change saved records.
+  function teacherRosterRibbon132(button,show){
+    const old=button.querySelector('.teacher-unregistered-v132');
+    if(!show){old?.remove();return;}
+    if(old)return;
+    const ribbon=document.createElement('span');
+    ribbon.className='teacher-unregistered-v132';
+    ribbon.textContent='미가입';
+    ribbon.title='강사 명부에 등록되었으나 활성 학부모 계정이 연결되지 않았습니다.';
+    button.prepend(ribbon);
+  }
+  let teacherRibbonBusy132=false;
+  function teacherRibbonScope132(){
+    if(document.hidden||!session?.user?.id||session.user.id!==profile?.id||!['teacher','admin'].includes(profile?.role)||profile?.active===false)return null;
+    if($('teacher')?.classList.contains('hide')||$('teacherClassWorkView')?.classList.contains('hide')||!activeClass?.id)return null;
+    if(!$('lessonStudentTabs')?.querySelector('[data-child-id132]'))return null;
+    return `${session.user.id}|${activeClass.id}`;
+  }
+  async function refreshTeacherRibbons132(){
+    const scope=teacherRibbonScope132();
+    if(!scope||teacherRibbonBusy132)return;
+    const classId=activeClass.id;
+    teacherRibbonBusy132=true;
+    try{
+      const {data,error}=await db.rpc('teacher_class_students_v132',{p_class_id:classId});
+      if(error||scope!==teacherRibbonScope132())return;
+      const flags=new Map((data||[]).map(x=>[String(x.child_id),x.roster_unregistered===true]));
+      const cached=teacherRosterCache.get(classId);
+      if(cached)for(const child of cached.children){if(flags.has(String(child.id)))child.roster_unregistered=flags.get(String(child.id));}
+      for(const button of $('lessonStudentTabs').querySelectorAll('[data-child-id132]')){
+        if(flags.has(button.dataset.childId132))teacherRosterRibbon132(button,flags.get(button.dataset.childId132));
+      }
+    }catch(_){/* keep last known status on temporary network failure */}
+    finally{teacherRibbonBusy132=false;}
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshTeacherRibbons132();});
+  setInterval(()=>{void refreshTeacherRibbons132();},60000);
+
   function renderTeacherStudentNamesFast(children,{loadingRecords=false}={}){
     const list=decorateTeacherRoster(children||[]);
     teacherStudents.splice(0,teacherStudents.length,...list.map(c=>c._teacherKey));
@@ -6140,7 +6184,9 @@
         b.type="button";
         b.className="student-name-tab";
         b.dataset.student=c._teacherKey;
+        b.dataset.childId132=String(c.id);
         b.textContent="";
+        teacherRosterRibbon132(b,c.roster_unregistered===true);
         const nameSpan=document.createElement("span");
         nameSpan.className="student-tab-name";
         nameSpan.textContent=c.name;
