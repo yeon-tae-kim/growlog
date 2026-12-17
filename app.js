@@ -2059,7 +2059,7 @@
       if (error) throw error;
       session = data.session;
       let registrationWarning="";
-      try{await finishPendingParentRegistration();}catch(e){registrationWarning=e?.message||"아이·수업 연결 실패";console.warn("registration recovery:",registrationWarning);}
+      try{await resumeRegistration133();}catch(e){registrationWarning=e?.message||"아이·수업 연결 실패";console.warn("registration recovery:",registrationWarning);}
 
       // 로그인 인증 성공 직후 기록합니다.
       // RPC 내부에서 parent 계정인지 확인하므로 관리자/강사 로그인은 집계되지 않습니다.
@@ -2099,32 +2099,75 @@
     try{ pendingStorage().removeItem(pendingKey()); }catch(_){}
   }
 
-  let parentRegistrationInFlight=null;
+  // V133: pending signup is not completion. Keep recovery data and retry transient errors only.
+  let parentRegistrationInFlight=null, parentRegistrationOwner133='', parentRegistrationError133='';
+  let parentResumeBusy133=false;
+  function pendingForSession133(){
+    const email=String(session?.user?.email||'').toLowerCase();if(!email)return null;
+    const remote=session.user.user_metadata?.growlog_pending_registration,local=readPendingParentRegistration();
+    return [remote,local].find(x=>x && typeof x==='object' && String(x.email||'').toLowerCase()===email)||null;
+  }
+  function transientRegistration133(e){return /^(?:08|40|53|57P)/.test(String(e?.code||'')) || /failed to fetch|network|timeout|timed out|load failed|connection reset|502|503|504/i.test(String(e?.message||e||''));}
+  async function checkSignupCode133(code){
+    const {data,error}=await db.rpc('signup_check_code_v133',{p_code:String(code||'').trim()});if(error)throw error;
+    if(!['class','trial'].includes(data))throw new Error('유효한 수업 가입 QR이 아닙니다. 담당 강사의 최신 가입 링크를 확인해주세요.');return data;
+  }
+  async function resumeRegistration133(){
+    const owner=session?.user?.id;if(!owner)return false;
+    for(let i=0;i<3;i++){
+      if(session?.user?.id!==owner)throw new Error('로그인 정보가 변경되었습니다. 다시 로그인해주세요.');
+      try{return await finishPendingParentRegistration();}catch(e){if(!transientRegistration133(e)||i===2)throw e;await new Promise(r=>setTimeout(r,400*(i+1)));}
+    }
+    return false;
+  }
+  function renderPendingBanner133(){
+    $('parentPending133')?.remove();
+    if(profile?.role!=='parent'||!session?.user||!pendingForSession133())return;
+    const root=$('parent');if(!root)return;
+    const panel=document.createElement('section');panel.id='parentPending133';panel.className='card';panel.style.cssText='border:1px solid #f3a33c;background:#fff8ed;margin-bottom:12px;padding:14px;display:grid;gap:8px';
+    panel.innerHTML='<strong>회원가입 연결 확인 필요</strong><p style="margin:0">계정은 생성되었지만 요청한 아이·수업 연결이 아직 확인되지 않았습니다. 다시 회원가입하지 않아도 됩니다.</p><p id="parentPendingStatus133" role="status" style="margin:0;color:#9a5915"></p><button id="parentPendingRetry133" type="button" class="btn">기존 가입 정보로 연결 다시 확인</button><button id="parentPendingEdit133" type="button" class="btn ghost small">가입 정보 확인·수정</button>';
+    root.prepend(panel);$('parentPendingStatus133').textContent=parentRegistrationError133||'연결이 확인되면 안내가 자동으로 사라집니다.';
+    $('parentPendingRetry133').onclick=()=>void retryParentPending133(false);
+    $('parentPendingEdit133').onclick=async()=>{await showParentRecoveryForm(panel);$('parentSelfRecovery')?.scrollIntoView({block:'nearest'});};
+  }
+  async function retryParentPending133(verifyOnly=true){
+    if(parentResumeBusy133||parentRegistrationInFlight||profile?.role!=='parent'||!session?.user||document.hidden||$('parent')?.classList.contains('hide'))return;
+    const owner=session.user.id,pending=pendingForSession133();if(!pending)return;
+    if(verifyOnly && $('parentSelfRecovery')?.contains(document.activeElement))return;
+    parentResumeBusy133=true;
+    const btn=$('parentPendingRetry133'),status=$('parentPendingStatus133');if(btn)btn.disabled=true;if(status&&!verifyOnly)status.textContent='연결 상태를 확인하고 있습니다…';
+    try{
+      if(verifyOnly && !await verifyPendingParentRegistration(pending,pending.joinType==='trial'))return;
+      if(session?.user?.id!==owner)return;
+      if(await resumeRegistration133() && session?.user?.id===owner){parentRegistrationError133='';await loadParentDashboard();notify('아이·수업 연결이 완료되었습니다.');}
+    }catch(e){if(session?.user?.id===owner&&!verifyOnly){parentRegistrationError133=koreanError125(e);if(status)status.textContent=parentRegistrationError133+' · 담당 강사에게 연결 확인을 요청할 수 있습니다.';}}
+    finally{parentResumeBusy133=false;if(btn)btn.disabled=false;}
+  }
+  if(!recoveryTestFrameMode){window.setInterval(()=>void retryParentPending133(true),60000);window.addEventListener('online',()=>void retryParentPending133(false));document.addEventListener('visibilitychange',()=>{if(!document.hidden)void retryParentPending133(true);});}
+
   async function finishPendingParentRegistration(){
-    if(parentRegistrationInFlight)return parentRegistrationInFlight;
+    const owner=session?.user?.id;if(!owner)return false;
+    if(parentRegistrationInFlight){if(parentRegistrationOwner133!==owner)throw new Error('이전 연결 요청이 처리 중입니다. 다시 시도해주세요.');return parentRegistrationInFlight;}
+    parentRegistrationOwner133=owner;
     parentRegistrationInFlight=finishPendingParentRegistrationCore();
-    try{return await parentRegistrationInFlight;}finally{parentRegistrationInFlight=null;}
+    try{const result=await parentRegistrationInFlight;if(result)parentRegistrationError133='';return result;}catch(e){if(session?.user?.id===owner)parentRegistrationError133=koreanError125(e);throw e;}finally{parentRegistrationInFlight=null;parentRegistrationOwner133='';}
   }
   async function verifyPendingParentRegistration(pending,trialSignup){
-    const children=await getParentChildren();
-    const child=children.find(c=>String(c.name||"").trim()===String(pending.child||"").trim() && String(c.birth_date||"").slice(0,10)===String(pending.birth||"").slice(0,10));
-    if(!child)return false;
-    if(trialSignup)return true; // 공용 특강 QR은 반 등록을 요구하지 않음
-    const {data,error}=await db.from("enrollments").select("child_id,active,classes(join_code)").eq("child_id",child.id).eq("active",true);
-    if(error)throw error;
-    return (data||[]).some(e=>String(e.classes?.join_code||"").trim().toLowerCase()===String(pending.joinCode||"").trim().toLowerCase());
+    if(!pending?.child||!pending?.birth||!pending?.joinCode)return false;
+    const {data,error}=await db.rpc('signup_verify_v133',{p_name:pending.child,p_birth:pending.birth,p_code:pending.joinCode,p_kind:trialSignup?'trial':'class'});
+    if(error)throw error;return data===true;
   }
   async function finishPendingParentRegistrationCore(){
     if(!session?.user) return false;
-    const local=readPendingParentRegistration();
-    const remote=session.user.user_metadata?.growlog_pending_registration;
-    const pending=(local && String(local.email||"").toLowerCase()===String(session.user.email||"").toLowerCase())?local:remote;
-    if(!pending || !pending.child || !pending.birth || !pending.joinCode) return false;
-    if((session.user.email||"").toLowerCase() !== String(pending.email||"").toLowerCase()) return false;
-
-    const trialSignup=pending.joinType==="trial" || await isTrialJoinCode(pending.joinCode);
-    let alreadyLinked=false;
-    try{alreadyLinked=await verifyPendingParentRegistration(pending,trialSignup);}catch(e){console.warn("registration precheck:",e?.message||e);}
+    const owner=session.user.id,pending=pendingForSession133();
+    if(!pending)return false;
+    if(!pending.child||!pending.birth||!pending.joinCode)throw new Error('가입 정보가 부족합니다. 아이와 수업 정보를 확인해주세요.');
+    const assertOwner=()=>{if(session?.user?.id!==owner)throw new Error('로그인 정보가 변경되었습니다. 다시 로그인해주세요.');};
+    const trialSignup=pending.joinType==='trial' || await isTrialJoinCode(pending.joinCode);
+    assertOwner();
+    const alreadyLinked=await verifyPendingParentRegistration(pending,trialSignup);
+    assertOwner();
+    if(!alreadyLinked){const kind=await checkSignupCode133(pending.joinCode);assertOwner();if(kind!==(trialSignup?'trial':'class'))throw new Error('수업 유형과 가입코드를 확인해주세요.');}
     const registration=alreadyLinked?{error:null}:trialSignup
       ? await db.rpc("register_parent_child_trial",{
           p_guardian_name:pending.guardian,
@@ -2138,9 +2181,9 @@
           p_birth_date:pending.birth,
           p_join_code:pending.joinCode
         });
-    if(registration.error) throw registration.error;
+    assertOwner();if(registration.error) throw registration.error;
     if(!await verifyPendingParentRegistration(pending,trialSignup))throw new Error("아이·수업 연결을 확인하지 못했습니다. 기존 계정으로 다시 로그인하거나 관리자에게 문의해주세요.");
-    if(trialSignup){
+    assertOwner();if(trialSignup){
       setPendingTrialEntry();
       parentMainView="trial";
     }
@@ -2148,12 +2191,13 @@
     const phone=String(pending.phone||session.user?.user_metadata?.phone||"").trim();
     if(phone){
       const {error:phoneError}=await db.rpc("set_my_parent_phone",{p_phone:phone});
-      if(phoneError) throw phoneError;
+      assertOwner();if(phoneError) throw phoneError;
     }
 
     if(session.user.user_metadata?.growlog_pending_registration){
-      const {error:cleanupError}=await db.auth.updateUser({data:{growlog_pending_registration:null}});
-      if(cleanupError)console.warn("pending registration cleanup:",cleanupError.message);
+      const {data,error:cleanupError}=await db.auth.updateUser({data:{growlog_pending_registration:null}});
+      assertOwner();if(cleanupError)throw cleanupError;
+      if(data?.user)session.user=data.user;
     }
     const saved=readPendingParentRegistration();
     if(saved && String(saved.email||"").toLowerCase()===String(pending.email||"").toLowerCase())clearPendingParentRegistration();
@@ -2164,6 +2208,7 @@
   window.completeDemoSignup = async function(){
     if (!db || parentSignupBusy) return;
     parentSignupBusy=true;
+    const submit=$('signupSubmit133');if(submit){submit.disabled=true;submit.textContent='가입 정보 확인 중…';}
     try{
       const guardian = ($("guardianName")?.value || "").trim();
       const phone = ($("guardianPhone")?.value || "").trim();
@@ -2187,8 +2232,10 @@
       if(!agree)return notify("필수 동의 항목을 확인해주세요.");
       if(!joinCode)return notify("수업 QR을 통해 접속해야 첫 회원가입을 진행할 수 있습니다.");
 
-      const trialSignup=await isTrialJoinCode(joinCode);
+      if(birth>new Date().toLocaleDateString('sv-SE'))return notify('아이 생년월일을 확인해주세요.');
+      const trialSignup=(await checkSignupCode133(joinCode))==='trial';
       const pending={guardian,phone,email,child,birth,joinCode,joinType:trialSignup?"trial":"class"};
+      const previousPending133=readPendingParentRegistration();
       savePendingParentRegistration(pending);
       if(trialSignup){
         setPendingTrialEntry();
@@ -2201,9 +2248,16 @@
         options:{ data:{ guardian_name:guardian, phone, growlog_pending_registration:pending } }
       });
 
+      if(!error && !data?.session && Array.isArray(data?.user?.identities) && data.user.identities.length===0){
+        if(previousPending133)savePendingParentRegistration(previousPending133);else clearPendingParentRegistration();
+        if($("parentPhone"))$("parentPhone").value=email;
+        if(typeof window.showAuthPanel==='function')window.showAuthPanel('login');
+        return notify('이미 가입된 이메일이라면 기존 계정으로 로그인하고, 신규 계정이라면 이메일 확인을 진행해주세요.');
+      }
       if(error){
         const msg=String(error.message||"");
         if(/already|registered|exists/i.test(msg)){
+          if(previousPending133)savePendingParentRegistration(previousPending133);else clearPendingParentRegistration();
           notify("이미 가입된 이메일입니다. 로그인 탭에서 기존 계정으로 로그인해주세요.");
           if($("parentPhone")) $("parentPhone").value=email;
           if(typeof window.showAuthPanel==="function") window.showAuthPanel("login");
@@ -2217,27 +2271,28 @@
       if(!session){
         $("signupMessage")?.classList.add("show");
         if($("signupMessage")) $("signupMessage").textContent=
-          "이메일 확인이 필요한 설정입니다. 받은 메일에서 확인한 뒤 같은 이메일로 로그인하면 아이와 수업이 자동 연결됩니다.";
+          "이메일 확인 후 같은 계정으로 로그인해주세요. 아이·수업 연결까지 확인되어야 가입이 완료됩니다.";
         notify("가입 요청이 완료되었습니다. 이메일 확인 후 로그인해주세요.");
         return;
       }
 
       try{
-        if(!await finishPendingParentRegistration())throw new Error("가입 정보 연결을 확인하지 못했습니다.");
+        if(!await resumeRegistration133())throw new Error("가입 정보 연결을 확인하지 못했습니다.");
       }catch(linkError){
         $("signupMessage")?.classList.add("show");
-        if($("signupMessage"))$("signupMessage").textContent="계정은 생성되었지만 아이 연결이 완료되지 않았습니다. 다시 가입하지 말고 기존 계정으로 로그인하여 연결을 이어서 진행해주세요. "+String(linkError?.message||"");
+        if($("signupMessage"))$("signupMessage").textContent="계정은 생성되었지만 아이 연결이 완료되지 않았습니다. 다시 가입하지 말고 기존 계정으로 로그인하여 연결을 이어서 진행해주세요. "+koreanError125(linkError);
         if($("parentPhone"))$("parentPhone").value=email;
         notify("계정 생성 완료 · 아이 연결 미완료. 기존 계정으로 로그인해주세요.");
         await routeAuthenticated();return;
       }
       profile = await getProfile(session.user.id);
       $("signupMessage")?.classList.add("show");
+      if($('signupMessage'))$('signupMessage').textContent='아이·수업 연결을 확인했습니다. 회원가입이 완료되었습니다.';
       await routeAuthenticated();
       notify("회원가입이 완료되었습니다.");
     }catch(e){
       notify(friendlyAuthError(e,"signup"));
-    }finally{parentSignupBusy=false;}
+    }finally{parentSignupBusy=false;if(submit){submit.disabled=false;submit.textContent='가입 및 아이 연결';}}
   };
 
   function accountRoleLabel(role){
@@ -2472,7 +2527,7 @@
     if (!db) return;
     await db.auth.signOut();
     stopParentNotifications();
-    session = null; profile = null; activeClass=null; activeChild=null; activeEnrollment=null;
+    session = null; profile = null; activeClass=null; activeChild=null; activeEnrollment=null;parentRegistrationError133='';$('parentPending133')?.remove();
     removeAdminPreviewUI();
     closeAccountSettings();
     if (realtimeChannel){ await db.removeChannel(realtimeChannel); realtimeChannel=null; }
@@ -2820,6 +2875,7 @@
 
   async function loadParentDashboard(adminPreview=false){
     if(adminPreview){
+      $('parentPending133')?.remove();
       const {data:rows,error}=await db.from("enrollments")
         .select("id,child_id,class_id,active,created_at,children(id,name,birth_date,parent_id),classes(id,term,program,weekday,class_time,status,start_date,end_date,class_amount,center_id,teacher_id,centers(name))")
         .order("created_at",{ascending:false});
@@ -2851,7 +2907,7 @@
     q('.prod-admin-preview[data-kind="parent"]',$("parent"))?.remove();
 
     const children = await getParentChildren();
-    $("parentSelfRecovery")?.remove();
+    $("parentSelfRecovery")?.remove();renderPendingBanner133();
     if (!children.length){
       activeChild=null;
       renderParentEmpty("연결된 아이가 없습니다.");
@@ -2965,9 +3021,9 @@
     q("select",box).onchange=e=>onChange(e.target.value);
   }
 
-  async function showParentRecoveryForm(){
+  async function showParentRecoveryForm(host133){
     if(profile?.role!=="parent" || !session?.user)return;
-    const course=$("parentCourseCard");if(!course)return;
+    const course=host133||$("parentCourseCard");if(!course)return;
     $("parentSelfRecovery")?.remove();
     const panel=document.createElement("div");panel.id="parentSelfRecovery";
     panel.style.cssText="padding:16px;border:1px solid #d9e8df;border-radius:12px;margin-top:12px;display:grid;gap:8px";
@@ -2979,7 +3035,7 @@
       <button type="button" class="btn" id="selfRecSave">우리 아이 연결하기</button><p id="selfRecStatus" role="status"></p>`;
     course.appendChild(panel);
     const email=String(session.user.email||"").toLowerCase(), local=readPendingParentRegistration(), remote=session.user.user_metadata?.growlog_pending_registration;
-    const pending=local && String(local.email||"").toLowerCase()===email?local:remote;
+    const pending=pendingForSession133();
     if(pending && String(pending.email||"").toLowerCase()===email){$("selfRecName").value=pending.child||"";$("selfRecBirth").value=pending.birth||"";}
     $("selfRecCode").value=(recoveryTestFrameMode?String(window.growlogTestFrameCode||""):"") || joinCodeFromUrl() || (pending && String(pending.email||"").toLowerCase()===email?pending.joinCode||"":"");
     if(recoveryTestFrameMode&&window.growlogTestExpected){$("selfRecName").value=window.growlogTestExpected.child;$("selfRecBirth").value=window.growlogTestExpected.birth;}
@@ -3011,10 +3067,10 @@
         savePendingParentRegistration(fresh);
         const {data,error}=await db.auth.updateUser({data:{growlog_pending_registration:fresh}});if(error)throw error;
         if(data?.user)session.user=data.user;
-        if(!await finishPendingParentRegistration())throw new Error("가입 정보 연결을 확인하지 못했습니다.");
+        if(!await resumeRegistration133())throw new Error("가입 정보 연결을 확인하지 못했습니다.");
         await loadParentDashboard();notify("아이 연결이 완료되었습니다.");
         if(recoveryTestFrameMode)window.parent.postMessage({type:"growlog-test-linked"},location.origin);
-      }catch(e){status.textContent="연결 실패: "+(e?.message||e)+". 담당 강사에게 문의해주세요.";btn.disabled=false;recoveryType.disabled=recoveryTestFrameMode;}
+      }catch(e){status.textContent="연결 실패: "+koreanError125(e)+". 담당 강사에게 문의해주세요.";btn.disabled=false;recoveryType.disabled=recoveryTestFrameMode;}
     };
   }
 
@@ -7367,31 +7423,44 @@
       "</ol>";
   };
 
-  // V127: keep the original save control; show a separate shortcut only after it scrolls above the viewport.
+  // V134: a body-level viewport-fixed shortcut, independent of transformed cards.
   function teacherFloatContext127(){
     const panel=$("lessonStudentPanel"), original=$("teacherOriginalSave127"), main=$("studentSaveButton"), tab=$("lessonStudentTabs")?.querySelector("button.student-name-tab.on"), st=studentRecordState[currentTeacherStudent];
-    if(!panel?.classList.contains("on")||!panel.getClientRects().length||!original?.getClientRects().length||!main||!st?.childId||tab?.dataset.student!==currentTeacherStudent||!activeClass?.id||!activeLessonDate)return null;
+    if(!panel?.classList.contains("on")||!panel.getClientRects().length||!original?.getClientRects().length||!main||!st?.childId||tab?.dataset.student!==currentTeacherStudent||String(tab?.dataset.childId132||"")!==String(st.childId)||!activeClass?.id||!activeLessonDate)return null;
     return {original,main,st,key:currentTeacherStudent,classId:activeClass.id,date:activeLessonDate};
   }
   function teacherFloatSync127(){
     const floating=$("teacherFloatingSave127");if(!floating)return;
     const ctx=teacherFloatContext127();
     const header=document.querySelector("body > .top");
-    const top=Math.max(0,header?.getBoundingClientRect().bottom||0);
-    if(!ctx||ctx.original.getBoundingClientRect().bottom>top){floating.hidden=true;return;}
-    $("teacherFloatName127").textContent=$("activeStudentName")?.textContent?.replace(/ 성장 기록$/,"")||ctx.key;
-    $("teacherFloatAge127").textContent=$("activeStudentAge126")?.textContent||"";
-    $("teacherFloatStatus127").textContent=$("studentSaveStatus")?.textContent||"";
+    const vv=window.visualViewport;
+    const viewportTop=vv?.offsetTop||0;
+    const viewportBottom=viewportTop+(vv?.height||window.innerHeight);
+    const headerBottom=header?.getClientRects().length?header.getBoundingClientRect().bottom:0;
+    const top=Math.max(viewportTop,Math.min(headerBottom,viewportBottom-80));
+    floating.style.setProperty("--teacher-float-top134",`${Math.max(8,Math.ceil(top)+8)}px`);
+    // Show once the original save button is no longer reachable above the sticky header.
+    if(!ctx||ctx.main.getBoundingClientRect().top>=top||ctx.original.getBoundingClientRect().top>=viewportBottom){floating.hidden=true;return;}
+    const name=$("activeStudentName")?.textContent?.replace(/ 성장 기록$/,"")||ctx.key;
+    const age=$("activeStudentAge126")?.textContent||"";
+    const status=$("studentSaveStatus")?.textContent||"";
+    if($("teacherFloatName127").textContent!==name)$("teacherFloatName127").textContent=name;
+    if($("teacherFloatAge127").textContent!==age)$("teacherFloatAge127").textContent=age;
+    if($("teacherFloatStatus127").textContent!==status)$("teacherFloatStatus127").textContent=status;
     const button=$("teacherFloatButton127");button.disabled=ctx.main.disabled||teacherSaveBusy126||activeClass.status==="종료";
     button.textContent=teacherSaveBusy126?"저장 중…":ctx.st.absent?"결석":activeClass.status==="종료"?"열람만 가능":"성장기록 저장";
     floating.hidden=false;
   }
   function initTeacherFloat127(){
     const floating=$("teacherFloatingSave127"), button=$("teacherFloatButton127");if(!floating||!button)return;
+    // Defensive reparenting also works if an older cached HTML still nests the control in a card.
+    if(floating.parentElement!==document.body)document.body.appendChild(floating);
     let pending=false;const schedule=()=>{if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;teacherFloatSync127();});};
-    window.addEventListener("scroll",schedule,{passive:true,capture:true});window.addEventListener("resize",schedule,{passive:true});
+    window.addEventListener("scroll",schedule,{passive:true,capture:true});document.addEventListener("scroll",schedule,{passive:true,capture:true});window.addEventListener("resize",schedule,{passive:true});
+    window.visualViewport?.addEventListener("resize",schedule,{passive:true});window.visualViewport?.addEventListener("scroll",schedule,{passive:true});
     const observer=new MutationObserver(schedule);
     for(const id of ["teacher","teacherRecordsPanel","lessonStudentPanel","lessonStudentTabs","teacherOriginalSave127"]){const el=$(id);if(el)observer.observe(el,{attributes:true,attributeFilter:["class","style","hidden","disabled"],subtree:id==="lessonStudentTabs"||id==="teacherOriginalSave127",childList:id==="lessonStudentTabs"||id==="teacherOriginalSave127",characterData:id==="teacherOriginalSave127"});}
+    if(typeof ResizeObserver!=="undefined"){const ro=new ResizeObserver(schedule);for(const el of [document.querySelector("body > .top"),$("lessonStudentPanel"),$("teacherOriginalSave127")])if(el)ro.observe(el);}
     button.addEventListener("click",()=>{const ctx=teacherFloatContext127();if(floating.hidden||!ctx||ctx.main.disabled||teacherSaveBusy126)return;ctx.main.click();teacherFloatSync127();});schedule();
   }
   let teacherSaveBusy126=false;
@@ -8377,16 +8446,16 @@
     if(!root||!status||!list)return;
     unlinkedV115Busy=true;
     try{
-      const {data,error}=await db.rpc("admin_unlinked_parents_v115");if(error)throw error;
+      const {data,error}=await db.rpc("admin_pending_signups_v133");if(error)throw error;
       if(profile?.role!=="admin" || !session?.user)return;
       const rows=data||[];
       root.style.borderColor=rows.length?"#e5a4a4":"#c5e2d2";
-      status.textContent=rows.length?`아이 미연결 학부모 ${rows.length}명 · 확인 및 복구 필요`:`아이 미연결 학부모 0명`;
+      status.textContent=rows.length?`아이·수업 연결 확인 필요 ${rows.length}명 · 복구 필요`:`아이·수업 연결 확인 필요 0명`;
       status.style.color=rows.length?"#a62a2a":"#237344";
       list.replaceChildren();
       for(const r of rows){
         const line=document.createElement("div");line.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #eee";
-        const label=document.createElement("span");label.style.flex="1";label.textContent=`${r.parent_name||"이름 미등록"} · ${formatAdminLoginDate(r.signup_at)} · ${r.pending_kind==="trial"?"일일특강":r.pending_kind==="class"?"정규수업":"가입 정보 확인 필요"}`;
+        const label=document.createElement("span");label.style.flex="1";label.textContent=`${r.parent_name||"이름 미등록"} · ${formatAdminLoginDate(r.signup_at)} · ${r.pending_kind==="trial"?"일일특강":r.pending_kind==="class"?"정규수업":"가입 정보 확인 필요"} · ${r.pending_reason||"연결 확인 필요"}`;
         const btn=document.createElement("button");btn.type="button";btn.className="btn ghost small";btn.textContent="연결 확인·복구";btn.onclick=()=>openAdminRecovery({id:r.parent_id,name:r.parent_name});
         line.append(label,btn);list.append(line);
       }
@@ -12405,7 +12474,7 @@ module.exports = QRCode;
 
       if(session){
         try{
-          try{await finishPendingParentRegistration();}catch(e){console.warn("registration recovery:",e?.message||e);notify("아이·수업 연결 확인이 필요합니다. 관리자에게 문의해주세요.");}
+          try{await resumeRegistration133();}catch(e){console.warn("registration recovery:",e?.message||e);notify("아이·수업 연결 확인이 필요합니다. 관리자에게 문의해주세요.");}
           await routeAuthenticated();
         }
         catch(e){ notify(e.message); showAuth(); }

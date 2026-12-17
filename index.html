@@ -7981,10 +7981,12 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 #lessonStudentPanel #studentSaveStatus{font-size:11px;display:inline-block}
 @media(max-width:700px){#lessonStudentPanel .teacher-original-v127{width:100%;gap:6px;padding:8px;flex-wrap:nowrap}#lessonStudentPanel #activeStudentName{font-size:14px}#lessonStudentPanel #studentSaveButton{font-size:12px;max-width:44%;white-space:normal;padding:8px}#lessonStudentPanel #studentSaveStatus{display:block;margin-top:2px}}
 
+/* V134: viewport-fixed shortcut lives directly under body, never in transformed .card. */
 #teacherFloatingSave127[hidden]{display:none!important}
-#teacherFloatingSave127{position:fixed;right:16px;top:var(--teacher-sticky-top126,80px);z-index:9;display:flex;align-items:center;gap:10px;padding:10px 12px;max-width:calc(100vw - 32px);box-sizing:border-box;border:1px solid #d4e2d9;border-radius:12px;background:#fff;box-shadow:0 4px 16px #223c3026}
-#teacherFloatName127{font-weight:700;font-size:14px;overflow-wrap:anywhere}#teacherFloatAge127{font-size:11px;color:#687b70;margin-left:5px}#teacherFloatStatus127{display:block;font-size:11px;color:#687b70}#teacherFloatButton127{font-size:12px;padding:8px 12px;flex-shrink:0;min-height:36px}
-@media(max-width:700px){#teacherFloatingSave127{right:8px;top:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 16px);gap:6px;padding:7px 9px}#teacherFloatName127{font-size:13px}#teacherFloatButton127{padding:7px 9px}}
+#teacherFloatingSave127{position:fixed!important;right:max(12px,env(safe-area-inset-right,0px));top:var(--teacher-float-top134,80px);bottom:auto!important;left:auto!important;z-index:12;display:flex;align-items:center;gap:10px;padding:9px 12px;max-width:calc(100vw - 24px);box-sizing:border-box;border:1px solid #d4e2d9;border-radius:12px;background:#fff;box-shadow:0 4px 16px #223c3026}
+#teacherFloatingSave127 > div{min-width:0}
+#teacherFloatName127{font-weight:700;font-size:14px;overflow-wrap:anywhere}#teacherFloatAge127{font-size:11px;color:#687b70;margin-left:5px;white-space:nowrap}#teacherFloatStatus127{display:block;font-size:11px;color:#687b70}#teacherFloatButton127{font-size:12px;padding:8px 12px;flex-shrink:0;min-height:36px;width:auto;max-width:100%;white-space:nowrap}
+@media(max-width:700px){#teacherFloatingSave127{right:max(8px,env(safe-area-inset-right,0px));max-width:calc(100vw - 16px);gap:6px;padding:6px 8px}#teacherFloatName127{font-size:13px}#teacherFloatButton127{padding:7px 9px}}
 </style>
 </head>
 <body class="prod-auth-pending">
@@ -8297,9 +8299,9 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="auth-field"><label for="childName">아이 이름</label><input id="childName" placeholder="아이 이름"/></div>
 <div class="auth-field"><label for="childBirth">아이 생년월일</label><input id="childBirth" type="date"/><div class="auth-help">동명이인 확인과 연령별 수업 연결에 사용합니다.</div></div>
 <div class="signup-agree"><label><input id="agreeRequired" type="checkbox"/> 개인정보 수집·이용 및 서비스 이용에 동의합니다. <b>(필수)</b></label></div>
-<button class="btn auth-submit" onclick="completeDemoSignup()" type="button">회원가입 완료</button>
+<button class="btn auth-submit" id="signupSubmit133" onclick="completeDemoSignup()" type="button">가입 및 아이 연결</button>
 </div>
-<div class="auth-msg" id="signupMessage">회원가입이 완료되었습니다. 학부모 페이지로 이동합니다.</div>
+<div class="auth-msg" id="signupMessage">가입 정보와 아이 연결을 확인합니다.</div>
 <div class="auth-links"><span>이미 가입하셨나요?</span><button onclick="showAuthPanel('login')" type="button">로그인하기</button></div>
 </div>
 <div class="auth-panel" id="recoveryPanel">
@@ -8815,7 +8817,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 </div>
 <button class="btn" id="studentSaveButton" onclick="saveCurrentStudentRecord()" type="button">저장 완료 ✓</button>
 </div>
-<div id="teacherFloatingSave127" hidden aria-label="현재 아이 성장기록 빠른 저장"><div><span id="teacherFloatName127"></span><span id="teacherFloatAge127"></span><span id="teacherFloatStatus127"></span></div><button class="btn" id="teacherFloatButton127" type="button">성장기록 저장</button></div>
+
 <h3 style="margin-top:16px">1. 오늘 사진·동영상 선택</h3>
 <p class="muted" style="font-size:12px;margin-top:-5px">먼저 전체 사진 탭에서 올린 자료 중 이 아이의 사진·동영상을 선택해주세요.</p>
 <div class="photos" id="childPhotoPicker">
@@ -8958,7 +8960,7 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div class="hero"><div><span class="badge">관리자</span><h1>Growlog 운영 대시보드</h1><p>회원 · 수업 · 비용 · 성장기록 · 학부모 문의 관리</p></div></div>
 <div class="grid three" style="margin-bottom:16px"><div class="stat"><b id="prodAdminTodayCount">0</b><span>오늘 수업</span></div><div class="stat"><b id="prodAdminTodayRate">0%</b><span>기록 완료율</span></div><div class="stat"><b id="prodAdminUnreadCount">0</b><span>미확인 문의</span></div></div>
 <div id="refund128Alert" class="refund128-alert" hidden><strong id="refund128AlertText">미처리 환불 요청</strong><button class="btn small" type="button" onclick="openRefund128Admin()">확인하기</button></div>
-<div id="adminUnlinkedV115" class="card" style="border:1px solid #ddd;margin-bottom:16px;padding:14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="adminUnlinkedStatusV115" role="status" style="flex:1">아이 미연결 학부모 확인 중…</strong><button type="button" class="btn ghost small" onclick="refreshAdminUnlinkedV115()">새로고침</button></div><details style="margin-top:8px"><summary>미연결 목록 및 연결 복구</summary><p class="muted">특강에서 아이만 등록된 정상 계정은 제외합니다. 보호자 확인 후 연결해주세요.</p><div id="adminUnlinkedListV115"></div></details><small id="adminUnlinkedUpdatedV115" class="muted"></small></div>
+<div id="adminUnlinkedV115" class="card" style="border:1px solid #ddd;margin-bottom:16px;padding:14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="adminUnlinkedStatusV115" role="status" style="flex:1">아이 미연결 학부모 확인 중…</strong><button type="button" class="btn ghost small" onclick="refreshAdminUnlinkedV115()">새로고침</button></div><details style="margin-top:8px"><summary>미연결 목록 및 연결 복구</summary><p class="muted">신규 가입 중 아이 또는 요청 수업 연결이 확인되지 않은 계정입니다. 정상적인 특강 아이 등록은 제외합니다. 보호자 확인 후 연결해주세요.</p><div id="adminUnlinkedListV115"></div></details><small id="adminUnlinkedUpdatedV115" class="muted"></small></div>
 <div class="card">
 <div class="mobile-hint">메뉴를 좌우로 밀어서 더 볼 수 있어요.</div><div class="tabs"><button class="tabbtn on" data-tab="classes">센터 관리</button><button class="tabbtn" data-tab="joinmanager">가입링크 관리</button><button class="tabbtn" data-tab="adminphotos">전체 수업 사진</button><button class="tabbtn" data-tab="recordcheck">강사 기록 점검</button><button class="tabbtn" data-tab="monthly">월간 기록 현황</button><button class="tabbtn" data-tab="members">회원 관리</button><button class="tabbtn" data-tab="loginstats">로그인 현황</button><button class="tabbtn" data-tab="recoverytest">연결 테스트</button><button class="tabbtn" data-tab="multi">수강생 관리</button><button class="tabbtn" data-tab="fees">블럭키트 대여비</button><button class="tabbtn" data-tab="refund128admin">대여비 환불요청 <span id="refund128Badge" class="badge warn" style="display:none">0</span></button><button class="tabbtn" data-tab="surveys">설문 결과</button><button class="tabbtn" data-tab="versionarchive">버전 보관소</button><button class="tabbtn" data-tab="feedback">학부모 문의</button></div>
 
@@ -11647,7 +11649,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=132"></script>
+<script src="./app.js?v=134"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
@@ -11872,5 +11874,6 @@ renderTeacherUploadPreview();
   </div>
 </div>
 
+<div id="teacherFloatingSave127" hidden aria-label="현재 아이 성장기록 빠른 저장"><div><span id="teacherFloatName127"></span><span id="teacherFloatAge127"></span><span id="teacherFloatStatus127"></span></div><button class="btn" id="teacherFloatButton127" type="button">성장기록 저장</button></div>
 </body>
 </html>
