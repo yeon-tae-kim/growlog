@@ -72,6 +72,8 @@
   let accountEditableChildren = [];
   const AUTO_ABSENCE_START_DATE = "2026-10-29";
   const photoSignedUrlCache = new Map();
+  const V135_PHOTO_URL_SECONDS=3600;
+  let parentDashboardRequest135=0, verifiedPending135=null;
   const teacherThumbnailBackfillKeys = new Set();
   const teacherRosterCache = new Map();
   const teacherRosterPromiseCache = new Map();
@@ -1243,6 +1245,9 @@
   };
 
   function showAuth(){
+    parentDashboardRequest135++; verifiedPending135=null; photoSignedUrlCache.clear();
+    activeChild=null; activeClass=null; activeEnrollment=null;
+    resetParentView123();
     showLanding();
     if(joinCodeFromUrl()){
       window.openGrowlogAuth("signup");
@@ -1312,7 +1317,10 @@
 
   async function routeAuthenticated(){
     if (!session?.user) return showAuth();
-    profile = await getProfile(session.user.id);
+    const routeOwner135=session.user.id;
+    const routeProfile135=await getProfile(routeOwner135);
+    if(session?.user?.id!==routeOwner135)return;
+    profile=routeProfile135;
     if (!profile.active){
       await db.auth.signOut();
       throw new Error("비활성화된 계정입니다. 관리자에게 문의해주세요.");
@@ -2107,6 +2115,7 @@
     const remote=session.user.user_metadata?.growlog_pending_registration,local=readPendingParentRegistration();
     return [remote,local].find(x=>x && typeof x==='object' && String(x.email||'').toLowerCase()===email)||null;
   }
+  function pendingIdentity135(p){return JSON.stringify([session?.user?.id||'',String(p?.child||'').trim(),p?.birth||'',String(p?.joinCode||'').trim(),p?.joinType||'']);}
   function transientRegistration133(e){return /^(?:08|40|53|57P)/.test(String(e?.code||'')) || /failed to fetch|network|timeout|timed out|load failed|connection reset|502|503|504/i.test(String(e?.message||e||''));}
   async function checkSignupCode133(code){
     const {data,error}=await db.rpc('signup_check_code_v133',{p_code:String(code||'').trim()});if(error)throw error;
@@ -2122,7 +2131,8 @@
   }
   function renderPendingBanner133(){
     $('parentPending133')?.remove();
-    if(profile?.role!=='parent'||!session?.user||!pendingForSession133())return;
+    const pending135=pendingForSession133();
+    if(profile?.role!=='parent'||!session?.user||!pending135||verifiedPending135===pendingIdentity135(pending135))return;
     const root=$('parent');if(!root)return;
     const panel=document.createElement('section');panel.id='parentPending133';panel.className='card';panel.style.cssText='border:1px solid #f3a33c;background:#fff8ed;margin-bottom:12px;padding:14px;display:grid;gap:8px';
     panel.innerHTML='<strong>회원가입 연결 확인 필요</strong><p style="margin:0">계정은 생성되었지만 요청한 아이·수업 연결이 아직 확인되지 않았습니다. 다시 회원가입하지 않아도 됩니다.</p><p id="parentPendingStatus133" role="status" style="margin:0;color:#9a5915"></p><button id="parentPendingRetry133" type="button" class="btn">기존 가입 정보로 연결 다시 확인</button><button id="parentPendingEdit133" type="button" class="btn ghost small">가입 정보 확인·수정</button>';
@@ -2133,6 +2143,7 @@
   async function retryParentPending133(verifyOnly=true){
     if(parentResumeBusy133||parentRegistrationInFlight||profile?.role!=='parent'||!session?.user||document.hidden||$('parent')?.classList.contains('hide'))return;
     const owner=session.user.id,pending=pendingForSession133();if(!pending)return;
+    if(verifyOnly&&verifiedPending135===pendingIdentity135(pending))return;
     if(verifyOnly && $('parentSelfRecovery')?.contains(document.activeElement))return;
     parentResumeBusy133=true;
     const btn=$('parentPendingRetry133'),status=$('parentPendingStatus133');if(btn)btn.disabled=true;if(status&&!verifyOnly)status.textContent='연결 상태를 확인하고 있습니다…';
@@ -2183,21 +2194,22 @@
         });
     assertOwner();if(registration.error) throw registration.error;
     if(!await verifyPendingParentRegistration(pending,trialSignup))throw new Error("아이·수업 연결을 확인하지 못했습니다. 기존 계정으로 다시 로그인하거나 관리자에게 문의해주세요.");
-    assertOwner();if(trialSignup){
+    assertOwner();verifiedPending135=pendingIdentity135(pending);
+    if(trialSignup){
       setPendingTrialEntry();
       parentMainView="trial";
     }
 
     const phone=String(pending.phone||session.user?.user_metadata?.phone||"").trim();
     if(phone){
-      const {error:phoneError}=await db.rpc("set_my_parent_phone",{p_phone:phone});
-      assertOwner();if(phoneError) throw phoneError;
+      try{const {error:phoneError}=await db.rpc("set_my_parent_phone",{p_phone:phone});if(phoneError)throw phoneError;}
+      catch(e){assertOwner();notify("아이 연결은 완료되었습니다. 연락처 저장은 계정 설정에서 다시 확인해주세요.");}
+      assertOwner();
     }
 
     if(session.user.user_metadata?.growlog_pending_registration){
-      const {data,error:cleanupError}=await db.auth.updateUser({data:{growlog_pending_registration:null}});
-      assertOwner();if(cleanupError)throw cleanupError;
-      if(data?.user)session.user=data.user;
+      try{const {data,error:cleanupError}=await db.auth.updateUser({data:{growlog_pending_registration:null}});assertOwner();if(cleanupError)throw cleanupError;if(data?.user)session.user=data.user;}
+      catch(e){assertOwner();console.warn("가입 연결 완료 후 임시 정보 정리 실패");}
     }
     const saved=readPendingParentRegistration();
     if(saved && String(saved.email||"").toLowerCase()===String(pending.email||"").toLowerCase())clearPendingParentRegistration();
@@ -2874,11 +2886,15 @@
   }
 
   async function loadParentDashboard(adminPreview=false){
+    const request135=++parentDashboardRequest135, owner135=session?.user?.id;
+    const valid135=()=>!!owner135 && session?.user?.id===owner135 && request135===parentDashboardRequest135 && (adminPreview?profile?.role==='admin':profile?.role==='parent');
+    if(!valid135())return;
     if(adminPreview){
       $('parentPending133')?.remove();
       const {data:rows,error}=await db.from("enrollments")
         .select("id,child_id,class_id,active,created_at,children(id,name,birth_date,parent_id),classes(id,term,program,weekday,class_time,status,start_date,end_date,class_amount,center_id,teacher_id,centers(name))")
         .order("created_at",{ascending:false});
+      if(!valid135())return;
       if(error) throw error;
 
       adminParentPreviewRows=(rows||[]).filter(r=>r.children && r.classes);
@@ -2907,14 +2923,15 @@
     q('.prod-admin-preview[data-kind="parent"]',$("parent"))?.remove();
 
     const children = await getParentChildren();
+    if(!valid135())return;
     $("parentSelfRecovery")?.remove();renderPendingBanner133();
     if (!children.length){
-      activeChild=null;
+      activeChild=null;resetParentView123();
       renderParentEmpty("연결된 아이가 없습니다.");
       await showParentRecoveryForm();
       return;
     }
-    activeChild = children[0];
+    activeChild = children.find(c=>c.id===activeChild?.id)||children[0];
     await renderParentForChild();
   }
 
@@ -3036,6 +3053,7 @@
     course.appendChild(panel);
     const email=String(session.user.email||"").toLowerCase(), local=readPendingParentRegistration(), remote=session.user.user_metadata?.growlog_pending_registration;
     const pending=pendingForSession133();
+    const owner135=session.user.id;
     if(pending && String(pending.email||"").toLowerCase()===email){$("selfRecName").value=pending.child||"";$("selfRecBirth").value=pending.birth||"";}
     $("selfRecCode").value=(recoveryTestFrameMode?String(window.growlogTestFrameCode||""):"") || joinCodeFromUrl() || (pending && String(pending.email||"").toLowerCase()===email?pending.joinCode||"":"");
     if(recoveryTestFrameMode&&window.growlogTestExpected){$("selfRecName").value=window.growlogTestExpected.child;$("selfRecBirth").value=window.growlogTestExpected.birth;}
@@ -3053,10 +3071,12 @@
       if($("parentHeroTitle"))$("parentHeroTitle").textContent=trial?"일일특강 · 우리 아이 연결하기":"연결된 아이가 없습니다.";
     };
     const isTrialRecovery=!recoveryTestFrameMode && (initialCode.toLowerCase()===sharedTrialCode || (pendingMatches && pending.joinType==="trial") || (initialCode ? await isTrialJoinCode(initialCode) : hasTrialEntrySession()));
+    if(session?.user?.id!==owner135||!panel.isConnected)return;
     if(isTrialRecovery){regularCode="";setRecoveryType("trial");}
     recoveryType.onchange=()=>{if(recoveryType.value==="trial")regularCode=recoveryCode.value;setRecoveryType(recoveryType.value);};
     if(recoveryTestFrameMode)recoveryType.disabled=true;
     $("selfRecSave").onclick=async()=>{
+      if(session?.user?.id!==owner135||profile?.role!=="parent"||!panel.isConnected)return notify("로그인 계정을 다시 확인해주세요.");
       const child=$("selfRecName").value.trim(),birth=$("selfRecBirth").value;let joinCode=recoveryType.value==="trial"?sharedTrialCode:$("selfRecCode").value.trim();
       if(/^https?:\/\//i.test(joinCode)){try{const u=new URL(joinCode);if(u.origin!==location.origin)throw Error();joinCode=String(u.searchParams.get("join")||"").trim();}catch(_){joinCode="";}}
       if(!child||!birth||!joinCode)return notify("아이 이름, 생년월일, 수업 가입코드를 확인해주세요.");
@@ -3064,8 +3084,10 @@
       const btn=$("selfRecSave"),status=$("selfRecStatus");btn.disabled=true;recoveryType.disabled=true;status.textContent="연결 확인 중...";
       try{
         const fresh={guardian:profile.name||session.user.user_metadata?.guardian_name||"",phone:profile.phone||session.user.user_metadata?.phone||"",email,child,birth,joinCode,joinType:recoveryType.value==="trial" || await isTrialJoinCode(joinCode)?"trial":"class"};
-        savePendingParentRegistration(fresh);
+        if(session?.user?.id!==owner135)throw Error("로그인 정보가 변경되었습니다.");
+        verifiedPending135=null;savePendingParentRegistration(fresh);
         const {data,error}=await db.auth.updateUser({data:{growlog_pending_registration:fresh}});if(error)throw error;
+        if(session?.user?.id!==owner135)throw Error("로그인 정보가 변경되었습니다.");
         if(data?.user)session.user=data.user;
         if(!await resumeRegistration133())throw new Error("가입 정보 연결을 확인하지 못했습니다.");
         await loadParentDashboard();notify("아이 연결이 완료되었습니다.");
@@ -4029,8 +4051,8 @@
   // V123: every asynchronous parent view is tied to the selected child and render generation.
   let parentViewGeneration123=0;
   function parentContext123(){
-    const generation=parentViewGeneration123, child=activeChild, actor=profile?.id, role=profile?.role;
-    return {child, current:()=>generation===parentViewGeneration123 && !!child && activeChild?.id===child.id && profile?.id===actor && profile?.role===role};
+    const generation=parentViewGeneration123, child=activeChild, actor=profile?.id, role=profile?.role, owner=session?.user?.id;
+    return {child, current:()=>generation===parentViewGeneration123 && !!child && !!owner && session?.user?.id===owner && activeChild?.id===child.id && profile?.id===actor && profile?.role===role};
   }
   function clearParentRelation123(){
     for(const id of ["parentRelationReportCard","parentRelationGrowthMapCard","parentRelationReportDetail","parentRelationReportStage","parentRelationReportDate","parentRelationToday","parentRelationDetail","parentV74Optional"]){const el=$(id);if(el)el.hidden=true;}
@@ -4217,7 +4239,8 @@
   async function renderParentToday(course=activeClass,{completed=false}={}){
     const seq=++parentLatestRenderSeq122;
     const child=activeChild, today=todayISO(), currentClassId=activeClass?.id||null;
-    const current=()=>seq===parentLatestRenderSeq122 && activeChild?.id===child?.id && (activeClass?.id||null)===currentClassId;
+    const actor135=session?.user?.id;
+    const current=()=>seq===parentLatestRenderSeq122 && !!actor135 && session?.user?.id===actor135 && activeChild?.id===child?.id && (activeClass?.id||null)===currentClassId;
     if(!child||!course){
       $("parentTodayContent")?.classList.add("hide");
       $("parentAbsentNotice")?.classList.add("hide");
@@ -4373,17 +4396,21 @@
   }
 
   async function signedUrl(path,expires=21600){
+    const owner=session?.user?.id;
+    if(!owner)throw new Error("로그인이 필요합니다.");
+    expires=Math.min(expires,V135_PHOTO_URL_SECONDS);
     const now=Date.now();
     const cached=photoSignedUrlCache.get(path);
-    if(cached && cached.expiresAt>now+60_000) return cached.url;
+    if(cached && cached.owner===owner && cached.expiresAt>now+60_000) return cached.url;
 
     const {data,error}=await db.storage.from("activity-photos").createSignedUrl(path,expires);
+    if(session?.user?.id!==owner)throw new Error("로그인 정보가 변경되었습니다.");
     if(error) throw error;
 
     const url=data?.signedUrl||"";
     if(!url)throw new Error("사진 주소를 만들지 못했습니다.");
     photoSignedUrlCache.set(path,{
-      url,
+      owner,url,
       // 만료 직전까지 쓰지 않고 2분 여유를 둡니다.
       expiresAt:now+Math.max(expires-120,60)*1000
     });
@@ -4391,16 +4418,18 @@
   }
 
   async function signedThumbnailListFast(photos){
+    const owner=session?.user?.id;
     const rows=photos||[];
     const now=Date.now();
     const out=rows.map(p=>({...p,url:""}));
+    if(!owner)return out;
     const need=[];
 
     rows.forEach((p,i)=>{
       const path=p.thumbnail_path||p.storage_path||"";
       if(!path)return;
       const cached=photoSignedUrlCache.get(path);
-      if(cached && cached.expiresAt>now+60_000){
+      if(cached && cached.owner===owner && cached.expiresAt>now+60_000){
         out[i].url=cached.url;
       }else{
         need.push({i,path});
@@ -4409,13 +4438,14 @@
 
     if(need.length){
       const paths=need.map(x=>x.path);
-      const {data,error}=await db.storage.from("activity-photos").createSignedUrls(paths,21600);
+      const {data,error}=await db.storage.from("activity-photos").createSignedUrls(paths,V135_PHOTO_URL_SECONDS);
+      if(session?.user?.id!==owner)return rows.map(p=>({...p,url:""}));
       if(!error && Array.isArray(data)){
         need.forEach((item,j)=>{
           const url=data[j]?.signedUrl||data[j]?.signedURL||"";
           if(url){
             out[item.i].url=url;
-            photoSignedUrlCache.set(item.path,{url,expiresAt:Date.now()+21480*1000});
+            photoSignedUrlCache.set(item.path,{owner,url,expiresAt:Date.now()+(V135_PHOTO_URL_SECONDS-120)*1000});
           }
         });
       }else{
@@ -4425,7 +4455,7 @@
         }));
       }
     }
-    return out;
+    return session?.user?.id===owner?out:rows.map(p=>({...p,url:""}));
   }
 
   async function requestThumbnailBatch(photoIds){
@@ -7510,7 +7540,8 @@
       const saveButton=$("studentSaveButton");if(saveButton){saveButton.disabled=true;saveButton.textContent="저장 중…";}
       const {error}=await db.from("growth_records").upsert(payload,{onConflict:"class_id,child_id,lesson_date"});
       if(error) throw error;
-      await db.from("attendance").upsert({class_id:classId,child_id:payload.child_id,lesson_date:lessonDate,status:"present"},{onConflict:"class_id,child_id,lesson_date"});
+      const {error:attendanceError135}=await db.from("attendance").upsert({class_id:classId,child_id:payload.child_id,lesson_date:lessonDate,status:"present"},{onConflict:"class_id,child_id,lesson_date"});
+      if(attendanceError135)throw Error("성장기록은 저장했으나 출석 저장에 실패했습니다. 같은 아이에서 저장을 다시 시도해주세요.");
 
       // v80: 저장 완료 시 학부모 알림함을 만들고, 푸시 허용 기기에는 백그라운드 알림을 보냅니다.
       try{
@@ -10410,6 +10441,11 @@ module.exports = QRCode;
         const endDate=$("editClassEndDate")?.value||null;
 
         if(!term)return notify("학기를 입력해주세요.");
+        if(current?.term && term!==current.term){
+          const {count,error:historyCheck135}=await db.from("enrollments").select("id",{count:"exact",head:true}).eq("class_id",adminEditingClassId);
+          if(historyCheck135)return notify("기존 수강 이력을 확인하지 못했습니다. 학기 변경을 중단합니다.");
+          if(count>0)return notify("수강 이력이 있는 반의 학기는 덮어쓰지 않습니다. 다음 학기 별도 등록 기능을 이용해주세요.");
+        }
         if(!rawTime)return notify("요일/시간을 입력해주세요.");
         if(!startDate || !endDate)return notify("수업 시작일과 종료일을 입력해주세요.");
         if(endDate < startDate)return notify("수업 종료일은 시작일보다 빠를 수 없습니다.");
@@ -10453,9 +10489,17 @@ module.exports = QRCode;
 
   window.deleteAdminClass=async function(){
     if(!adminEditingClassId)return notify("삭제할 반을 선택해주세요.");
-    if(!confirm("이 반을 삭제할까요? 연결된 강사 수업목록에서도 사라집니다."))return;
-    const {error}=await db.from("classes").delete().eq("id",adminEditingClassId);
-    if(error)return notify("삭제 실패: "+error.message);
+    const targetId135=adminEditingClassId;
+    try{
+      const checks=await Promise.all(["enrollments","growth_records","photos","attendance","fees","center_roster_v117"].map(t=>db.from(t).select("id",{count:"exact",head:true}).eq("class_id",targetId135)));
+      if(checks.some(x=>x.error))throw new Error("기존 수강·기록 확인에 실패했습니다.");
+      if(checks.some(x=>(x.count||0)>0))return notify("기존 수강생 또는 기록이 있는 반은 삭제할 수 없습니다. 반 수정에서 종료 처리해주세요.");
+    }catch(e){return notify(koreanError125(e));}
+    if(adminEditingClassId!==targetId135)return notify("반을 다시 선택해주세요.");
+    if(!confirm("연결된 기록이 없는 반을 삭제할까요?"))return;
+    const {data:deleted135,error}=await db.from("classes").delete().eq("id",targetId135).select("id");
+    if(error)return notify("삭제 실패: "+koreanError125(error));
+    if(!deleted135?.length)return notify("삭제되지 않았습니다. 기존 기록 또는 삭제 권한을 확인해주세요.");
     window.closeAdminClassEdit();
     await loadAdminDashboard();
     notify("반을 삭제했습니다.");
@@ -10743,62 +10787,8 @@ module.exports = QRCode;
   };
 
   window.deleteParentMember=async function(userId,parentName=""){
-    if(profile?.role!=="admin"){
-      return notify("관리자만 학부모 계정을 삭제할 수 있습니다.");
-    }
-    if(!userId)return notify("삭제할 계정을 확인할 수 없습니다.");
-
-    const displayName=String(parentName||"학부모");
-    const first=window.confirm(
-      `${displayName} 계정을 완전히 삭제할까요?\n\n`+
-      "이 계정에 연결된 아이, 수강정보, 출석기록, 성장기록, 추가비용, 문의 등이 함께 삭제됩니다."
-    );
-    if(!first)return;
-
-    const second=window.confirm(
-      "한 번 삭제하면 복구할 수 없습니다.\n\n"+
-      "테스트 계정이 맞다면 [확인]을 눌러 최종 삭제해주세요."
-    );
-    if(!second)return;
-
-    try{
-      notify("학부모 계정을 삭제하고 있습니다.");
-
-      const {data,error}=await db.functions.invoke("super-service",{
-        body:{
-          action:"delete_parent",
-          user_id:userId
-        }
-      });
-      if(error)throw error;
-      if(!data?.ok)throw new Error(data?.message||"계정 삭제에 실패했습니다.");
-
-      // 삭제 전 화면에 남아 있던 아이/반 선택값과 로컬 캐시를 비웁니다.
-      adminChildClassChildren=[];
-      adminParentPreviewRows=[];
-      adminParentPreviewClassId=null;
-      teacherRosterCache.clear();
-      teacherRosterPromiseCache.clear();
-
-      // 회원관리뿐 아니라 추가비용/다중수강/문의/월간현황 등
-      // 관리자 전체 화면을 DB 기준으로 다시 읽습니다.
-      await loadAdminDashboard();
-
-      // 삭제된 아이가 Google Sheet에 남지 않도록 즉시 전체 재동기화합니다.
-      try{
-        await invokeAttendanceSheetSync({silent:true,reason:"parent-delete"});
-      }catch(syncError){
-        console.warn("sheet sync after parent delete:",syncError);
-      }
-
-      notify(`${displayName} 계정과 연결된 모든 데이터가 삭제되고 관리자 화면도 갱신되었습니다.`);
-    }catch(e){
-      const message=
-        e?.context?.body?.message ||
-        e?.message ||
-        String(e);
-      notify("계정 삭제 실패: "+message);
-    }
+    if(profile?.role!=="admin"||!profile.active||!userId)return notify("관리자만 계정을 관리할 수 있습니다.");
+    notify("아이의 기록을 보호하기 위해 운영 학부모 계정의 영구 삭제를 잠시 중지했습니다. 회원관리의 활성화 스위치에서 로그인만 비활성화해주세요.");
   };
 
   // V103: real recovery test using a separate, non-persistent parent auth client.
@@ -11333,7 +11323,7 @@ module.exports = QRCode;
         <td><div class="admin-member-actions">
           ${!child||!c?'<button class="btn ghost small member-recover-btn" type="button">연결 확인·복구</button>':""}
           <button class="btn ghost small member-password-btn" type="button">비밀번호 초기화</button>
-          <button class="btn danger small member-delete-btn" type="button">계정 삭제</button>
+          <button class="btn ghost small member-delete-btn" type="button">기록 보호 안내</button>
         </div></td>`;
 
       q("input",tr).onchange=async e=>{
@@ -12468,8 +12458,13 @@ module.exports = QRCode;
       session=data.session;
 
       db.auth.onAuthStateChange((event,newSession)=>{
+        const oldOwner135=session?.user?.id;
         session=newSession;
-        if(event==="SIGNED_OUT") showAuth();
+        if(oldOwner135!==newSession?.user?.id || event==="SIGNED_OUT"){
+          parentDashboardRequest135++;parentViewGeneration123++;parentLatestRenderSeq122++;
+          photoSignedUrlCache.clear();verifiedPending135=null;
+        }
+        if(event==="SIGNED_OUT"){profile=null;showAuth();}
       });
 
       if(session){
