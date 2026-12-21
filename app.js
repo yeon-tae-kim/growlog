@@ -4999,7 +4999,7 @@
     const end=term==="봄학기"?`${year}-05-31`:term==="여름학기"?`${year}-08-31`:term==="가을학기"?`${year}-11-30`:`${year+1}-02-${new Date(Date.UTC(year+1,2,0)).getUTCDate()}`;
     return {key:`${year} ${term}`,label:`${year}년 ${term}`,term,start,end};
   }
-  function historyGroups124(enrollments,dates,today){
+  function historyGroups124(enrollments,dates,today,snapshots=[]){
     const groups=[];
     for(const enr of enrollments){
       const c=enr.classes;if(!c)continue;
@@ -5008,7 +5008,13 @@
       if(isTrialClass(c)||!["봄학기","여름학기","가을학기","겨울학기"].includes(String(c.term||"").trim())){
         groups.push({enr,label:c.term||"수강 기록",active,sort:classDates.at(-1)||c.start_date||""});continue;
       }
-      const seasons=new Map();
+      const seasons=new Map(), savedTerms=new Map();
+      for(const h of snapshots){
+        if(h.class_id!==enr.class_id)continue;
+        const season=historySeason124(h.season_start);
+        if(!season||season.start!==h.season_start||season.end!==h.season_end||season.term!==h.term)continue;
+        seasons.set(season.key,season);savedTerms.set(season.key,h);
+      }
       for(const d of classDates){const h=historySeason124(d);if(h)seasons.set(h.key,h);}
       const todaySeason=historySeason124(today);
       const anchors=[c.start_date,c.end_date,active?today:null,classDates.at(-1),enr.created_at?.slice(0,10)];
@@ -5016,7 +5022,7 @@
       if(active&&todaySeason?.term===c.term&&(!c.start_date||c.start_date<=today)&&(!c.end_date||c.end_date>=today))anchors.unshift(today);
       const currentSeason=c.history_only_v125?null:anchors.map(historySeason124).find(h=>h?.term===c.term);
       if(currentSeason)seasons.set(currentSeason.key,currentSeason);
-      for(const h of seasons.values())groups.push({enr,label:h.label,active:active&&h.key===currentSeason?.key,sort:h.start,season:h});
+      for(const h of seasons.values())groups.push({enr,label:h.label,active:active&&h.key===currentSeason?.key,sort:h.start,season:h,snapshot:savedTerms.get(h.key)});
       if(!currentSeason&&!c.history_only_v125)groups.push({enr,label:c.term,active,sort:c.start_date||today,unresolved:true});
       if(c.history_only_v125&&!seasons.size)groups.push({enr,label:"지난 수강",active:false,sort:"",unresolved:true});
     }
@@ -5044,27 +5050,42 @@
     const allowed=new Set(valid.map(e=>e.class_id)), dates=new Map();
     const add=(id,d)=>{if(allowed.has(id)&&historySeason124(d)){if(!dates.has(id))dates.set(id,[]);dates.get(id).push(d);}};
     try{
-      const [records,assignments]=await Promise.all([
+      const [records,assignments,attendance]=await Promise.all([
         historyPages124((a,b)=>db.from("growth_records").select("id,child_id,class_id,lesson_date").eq("child_id",child.id).order("id").range(a,b),current),
-        historyPages124((a,b)=>db.from("photo_assignments").select("child_id,photo_id,photos(class_id,lesson_date)").eq("child_id",child.id).order("photo_id").range(a,b),current)
+        historyPages124((a,b)=>db.from("photo_assignments").select("child_id,photo_id,photos(class_id,lesson_date)").eq("child_id",child.id).order("photo_id").range(a,b),current),
+        historyPages124((a,b)=>db.from("attendance").select("id,child_id,class_id,lesson_date").eq("child_id",child.id).order("id").range(a,b),current)
       ]);
       if(!current()||!list.isConnected)return;
       for(const r of records)if(r.child_id===child.id)add(r.class_id,r.lesson_date);
       for(const a of assignments)if(a.child_id===child.id&&a.photos)add(a.photos.class_id,a.photos.lesson_date);
+      for(const a of attendance)if(a.child_id===child.id)add(a.class_id,a.lesson_date);
     }catch(e){
       if(current()&&list.isConnected){list.innerHTML='<div class="prod-empty">학기별 기록 조회에 실패했습니다. 다시 시도해주세요.</div>';const retry=document.createElement("button");retry.type="button";retry.className="btn small";retry.textContent="다시 불러오기";retry.onclick=()=>{if(current())renderParentCourses(enrollments);};list.append(retry);}return;
     }
     if(!current()||!list.isConnected)return;
+    let snapshots=[],snapshotError=false;
+    try{
+      const {data,error}=await db.rpc("parent_term_history_v136",{p_child:child.id});
+      if(error)throw error;
+      if(!current()||!list.isConnected)return;
+      snapshots=(data||[]).filter(h=>h.child_id===child.id&&allowed.has(h.class_id));
+    }catch(e){snapshotError=true;console.warn("학기 등록 이력 조회 실패",e?.code||"");}
+    if(!current()||!list.isConnected)return;
     list.replaceChildren();
-    for(const group of historyGroups124(valid,dates,todayISO())){
+    if(snapshotError){
+      const warning=document.createElement("div");warning.className="muted";
+      warning.textContent="학기 등록 이력 일부를 확인하지 못했습니다. 성장·사진·출석 기록은 아래에서 확인할 수 있어요.";
+      list.append(warning);
+    }
+    for(const group of historyGroups124(valid,dates,todayISO(),snapshots)){
       const enr=group.enr,c=enr.classes;
       const block=document.createElement("div");block.className="prod-course-block";
       const status=group.active?"수강중":"지난 수강";
       block.innerHTML=`
         <div class="record course-record" role="button" tabindex="0">
           <div class="row between">
-            <div><b>${escape(group.label)} · ${escape(c.program)}</b>
-            <div class="muted">${escape(c.centers?.name||"")}${group.active?` · ${escape(c.weekday||"")}요일 ${escape(String(c.class_time||"").slice(0,5))}`:""}</div></div>
+            <div><b>${escape(group.label)} · ${escape(!group.active&&group.snapshot?group.snapshot.program:c.program)}</b>
+            <div class="muted">${escape(!group.active&&group.snapshot?group.snapshot.center_name:(c.centers?.name||""))}${group.active?` · ${escape(c.weekday||"")}요일 ${escape(String(c.class_time||"").slice(0,5))}`:""}</div></div>
             <div class="row"><span class="badge ${group.active?"":"gray"}">${status}</span><span>⌄</span></div>
           </div>
         </div><div class="prod-course-history"></div>`;
@@ -5073,6 +5094,19 @@
       head.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();head.click();}};
       list.appendChild(block);
     }
+  }
+
+  // V136: an unavailable original or thumbnail must not hide the other lesson records.
+  async function historyPhotoUrls136(photo,current){
+    let previewUrl="",originalUrl="";
+    const previewPath=photo.thumbnail_path||photo.storage_path;
+    if(!current())return {previewUrl,originalUrl};
+    if(previewPath)try{previewUrl=await signedUrl(previewPath,3600);}catch(_){}
+    if(!current())return {previewUrl:"",originalUrl:""};
+    if(previewPath===photo.storage_path)originalUrl=previewUrl;
+    else if(photo.storage_path)try{originalUrl=await signedUrl(photo.storage_path,3600);}catch(_){}
+    if(!current())return {previewUrl:"",originalUrl:""};
+    return {previewUrl:previewUrl||originalUrl,originalUrl};
   }
 
   async function toggleEnrollmentHistory(enrollment,box,group={}){
@@ -5084,11 +5118,12 @@
     try{
     box.innerHTML='<div class="prod-loading-card">기록을 불러오는 중...</div>';
 
-    let records,assignments;
+    let records,assignments,attendance;
     try{
-      [records,assignments]=await Promise.all([
+      [records,assignments,attendance]=await Promise.all([
         historyPages124((a,b)=>{let query=db.from("growth_records").select("*").eq("child_id",child.id).eq("class_id",enrollment.class_id);if(group.season)query=query.gte("lesson_date",group.season.start).lte("lesson_date",group.season.end);return query.order("lesson_date",{ascending:false}).order("id").range(a,b);},current),
-        historyPages124((a,b)=>{let query=db.from("photo_assignments").select("child_id,photo_id,photos!inner(id,storage_path,thumbnail_path,lesson_date,class_id)").eq("child_id",child.id).eq("photos.class_id",enrollment.class_id);if(group.season)query=query.gte("photos.lesson_date",group.season.start).lte("photos.lesson_date",group.season.end);return query.order("photo_id").range(a,b);},current)
+        historyPages124((a,b)=>{let query=db.from("photo_assignments").select("child_id,photo_id,photos!inner(id,storage_path,thumbnail_path,lesson_date,class_id)").eq("child_id",child.id).eq("photos.class_id",enrollment.class_id);if(group.season)query=query.gte("photos.lesson_date",group.season.start).lte("photos.lesson_date",group.season.end);return query.order("photo_id").range(a,b);},current),
+        historyPages124((a,b)=>{let query=db.from("attendance").select("id,child_id,class_id,lesson_date,status").eq("child_id",child.id).eq("class_id",enrollment.class_id);if(group.season)query=query.gte("lesson_date",group.season.start).lte("lesson_date",group.season.end);return query.order("id").range(a,b);},current)
       ]);
     }catch(e){if(current()&&box.isConnected)box.innerHTML='<div class="prod-empty">기록을 불러오지 못했습니다. 접었다가 다시 열어주세요.</div>';return;}
     if(!current()||!box.isConnected)return;
@@ -5096,6 +5131,7 @@
     const classAssignments=(assignments||[]).filter(a=>a.child_id===child.id&&a.photos?.class_id===enrollment.class_id&&a.photos?.lesson_date&&belongs(a.photos.lesson_date));
     records=(records||[]).filter(r=>r.child_id===child.id&&r.class_id===enrollment.class_id&&belongs(r.lesson_date));
     const recordByDate=new Map(records.map(rec=>[rec.lesson_date,rec]));
+    const attendanceByDate=new Map((attendance||[]).filter(a=>a.child_id===child.id&&a.class_id===enrollment.class_id&&belongs(a.lesson_date)).map(a=>[a.lesson_date,a.status]));
     const photosByDate=new Map();
     for(const a of classAssignments){
       const d=a.photos.lesson_date;
@@ -5106,10 +5142,11 @@
     // 성장기록이 없더라도 사진이 있는 지난 수업 날짜는 수강 기록에 반드시 노출합니다.
     const dates=[...new Set([
       ...(records||[]).filter(r=>r.child_id===child.id&&r.class_id===enrollment.class_id).map(rec=>rec.lesson_date),
-      ...classAssignments.map(a=>a.photos.lesson_date)
+      ...classAssignments.map(a=>a.photos.lesson_date),
+      ...attendanceByDate.keys()
     ])].filter(Boolean).sort((a,b)=>String(b).localeCompare(String(a)));
 
-    if(dates.length)markParentRecordViewedForPwa();
+    if(records.length||classAssignments.length)markParentRecordViewedForPwa();
 
     box.innerHTML="";
     for(const lessonDate of dates){
@@ -5123,15 +5160,21 @@
         row.innerHTML=`<b>${escape(lessonDate)} · ${v100Process(rec.behavior)?"🌱 성장 과정":`${parentGrowthIcon(canonicalArea)} ${escape(canonicalArea)}`}</b>
           <div style="margin-top:4px">${escape(rec.behavior||"")}</div>
           <div class="muted" style="margin-top:4px">${escape(v74Decode(rec.observation_text).text)}</div>`;
-      }else{
+      }else if(photos.length){
         row.innerHTML=`<b>${escape(lessonDate)} · 📷 활동사진·동영상</b>
           <div class="muted" style="margin-top:4px">이 수업은 연결된 활동사진·동영상이 있습니다.</div>`;
+      }else{
+        row.innerHTML=`<b>${escape(lessonDate)} · 출석기록</b>`;
+      }
+      if(attendanceByDate.has(lessonDate)){
+        const attendanceLabel=document.createElement("div");attendanceLabel.className="muted";
+        const status=attendanceByDate.get(lessonDate);
+        attendanceLabel.textContent=status==="present"?"출석":status==="absent"?"결석":"출석 상태 기록 있음";
+        row.append(attendanceLabel);
       }
 
       if(photos.length){
-        const items=photos.map(p=>({
-          id:String(p.photos.id),storagePath:p.photos.storage_path,date:lessonDate
-        }));
+        const items=[]; // Only original URLs that were verified can be selected for saving.
         const selected=new Set();
         const tools=document.createElement("div"); tools.className="parent-history-photo-tools";
         const selectAllLabel=document.createElement("label"); selectAllLabel.className="parent-photo-select-all";
@@ -5147,7 +5190,9 @@
         const syncHistory=()=>{
           count.textContent=`${selected.size}장 선택`;
           selectedBtn.disabled=selected.size===0;
-          selectAll.checked=selected.size===items.length;
+          selectAll.checked=items.length>0&&selected.size===items.length;
+          selectAll.disabled=items.length===0;
+          allBtn.disabled=items.length===0;
           selectAll.indeterminate=selected.size>0&&selected.size<items.length;
           qAll(".prod-photo-card[data-history-photo-id]",pbox).forEach(card=>{
             const checked=selected.has(card.dataset.historyPhotoId);
@@ -5160,25 +5205,28 @@
           if(selectAll.checked) items.forEach(x=>selected.add(x.id));
           syncHistory();
         };
-        selectedBtn.onclick=()=>saveParentPhotoItems(
+        selectedBtn.onclick=()=>{if(current())return saveParentPhotoItems(
           items.filter(x=>selected.has(x.id)),selectedBtn,`Growlog ${lessonDate} 선택 활동자료`
-        );
-        allBtn.onclick=()=>saveParentPhotoItems(items,allBtn,`Growlog ${lessonDate} 전체 활동자료`);
+        );};
+        allBtn.onclick=()=>{if(current())return saveParentPhotoItems(items,allBtn,`Growlog ${lessonDate} 전체 활동자료`);};
 
         for(let photoIndex=0;photoIndex<photos.length;photoIndex++){
           const p=photos[photoIndex];
           const isVideo=isVideoMedia(p.photos.storage_path);
-          const previewPath=p.photos.thumbnail_path||p.photos.storage_path;
-          const previewUrl=await signedUrl(previewPath,3600);
-          const originalUrl=previewPath===p.photos.storage_path?previewUrl:await signedUrl(p.photos.storage_path,3600);
+          const {previewUrl,originalUrl}=await historyPhotoUrls136(p.photos,current);
           if(!current()||!box.isConnected)return;
           const wrap=document.createElement("div");
           wrap.className="prod-photo-card";
           wrap.dataset.historyPhotoId=String(p.photos.id);
-          const historyPreview=isVideo && !p.photos.thumbnail_path
-            ? `<video src="${previewUrl}" muted playsinline preload="metadata" aria-label="지난 활동동영상 ${photoIndex+1}"></video>`
-            : `<img src="${previewUrl}" alt="지난 활동${isVideo?"동영상":"사진"} ${photoIndex+1}" loading="lazy">`;
-          wrap.innerHTML=`${historyPreview}${isVideo?'<span class="parent-media-play">▶</span><span class="parent-media-kind">동영상</span>':""}`;
+          const historyPreview=!previewUrl?'<div class="photo-empty">자료 확인 필요</div>':isVideo && (!p.photos.thumbnail_path||previewUrl===originalUrl)
+            ? `<video src="${escape(previewUrl)}" muted playsinline preload="metadata" aria-label="지난 활동동영상 ${photoIndex+1}"></video>`
+            : `<img src="${escape(previewUrl)}" alt="지난 활동${isVideo?"동영상":"사진"} ${photoIndex+1}" loading="lazy">`;
+          wrap.innerHTML=`${historyPreview}${isVideo&&originalUrl?'<span class="parent-media-play">▶</span><span class="parent-media-kind">동영상</span>':""}`;
+          if(!originalUrl){
+            const warning=document.createElement("div");warning.className="muted";warning.textContent="원본 확인 필요 · 저장할 수 없습니다.";
+            wrap.append(warning);pbox.appendChild(wrap);continue;
+          }
+          items.push({id:String(p.photos.id),storagePath:p.photos.storage_path,date:lessonDate});
           const pick=document.createElement("label"); pick.className="parent-photo-select";
           const check=document.createElement("input"); check.type="checkbox"; check.setAttribute("aria-label",`지난 활동자료 ${photoIndex+1} 선택`);
           check.onclick=e=>e.stopPropagation();
@@ -5204,7 +5252,9 @@
       box.appendChild(row);
     }
 
-    if(!dates.length) box.innerHTML='<div class="prod-empty">저장된 성장기록이나 활동사진·동영상이 없습니다.</div>';
+    if(!dates.length) box.innerHTML=group.snapshot
+      ?'<div class="prod-empty">해당 학기 수강 등록이 확인되었습니다. 저장된 성장·사진·출석기록은 없습니다.</div>'
+      :'<div class="prod-empty">저장된 성장기록이나 활동사진·동영상, 출석기록이 없습니다.</div>';
     box.dataset.loaded="1";
     }finally{delete box.dataset.loading;}
   }
