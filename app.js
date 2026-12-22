@@ -1245,6 +1245,7 @@
   };
 
   function showAuth(){
+    window.clearBackup138Pair?.();
     parentDashboardRequest135++; verifiedPending135=null; photoSignedUrlCache.clear();
     activeChild=null; activeClass=null; activeEnrollment=null;
     resetParentView123();
@@ -1375,6 +1376,7 @@
   }
 
   async function switchRoleProd(role){
+    window.clearBackup138Pair?.();
     closeLessonVideo();
     if (!profile) return;
     if (profile.role !== "admin" && role !== profile.role) return;
@@ -2536,6 +2538,7 @@
   };
 
   async function logout(){
+    window.clearBackup138Pair?.();
     if (!db) return;
     await db.auth.signOut();
     stopParentNotifications();
@@ -12739,6 +12742,85 @@ module.exports = QRCode;
     if(!refund128AdminPanel()||btn.disabled)return;let reason=null;if(status==='completed'){if(!confirm('실제 환불 송금이 완료됐나요? 완료 상태로 변경합니다.'))return;}else{reason=prompt('반려 사유를 입력해주세요. (500자 이내)');if(!reason?.trim()||reason.length>500)return;}
     const uid=profile.id;btn.disabled=true;try{const {data,error}=await db.rpc('refund_process_v128',{p_id:id,p_status:status,p_reason:reason});if(error)throw error;if(uid===profile?.id&&refund128AdminPanel()){notify(data?'처리 상태를 저장했습니다.':'이미 처리된 요청입니다.');await window.refreshRefund128Admin();}}catch(e){if(uid===profile?.id&&refund128AdminPanel())notify('처리 실패: '+koreanError125(e));}finally{btn.disabled=false;}
   };
+
+  // V138 verified-backup dashboard; no client storage credentials and no media-delete action.
+  let backup138Seq=0,backup138Busy=false;
+  const backup138Visible=()=>!!session?.user&&profile?.role==="admin"&&profile?.active===true
+    &&$("backup138admin")?.classList.contains("on")&&!$("admin")?.classList.contains("hide");
+  const backup138Label={folder_not_private:"백업 폴더 권한이 변경되었습니다. 관리자 전용 설정을 확인해주세요.",drive_unavailable:"Google Drive 연결 확인이 필요합니다.",worker_error:"자동 백업 작업에 문제가 발생했습니다.",verification_failed:"파일 검증에 실패했습니다."};
+  function backup138Text(id,v){const el=$(id);if(el)el.textContent=String(v??"");}
+  function backup138Controls(status,disabled=false){
+    for(const id of ["backup138Pair","backup138Start","backup138Pause","backup138Retry"]){const el=$(id);if(el)el.disabled=true;}
+    if(!status||disabled||!backup138Visible())return;
+    $("backup138Pair").disabled=false;
+    const recent=status.last_seen&&Date.now()-Date.parse(status.last_seen)<600000;
+    $("backup138Start").disabled=!!status.enabled||!status.paired||!recent||!!status.last_issue;
+    $("backup138Pause").disabled=!status.enabled;
+    $("backup138Retry").disabled=!status.error;
+  }
+  window.clearBackup138Pair=()=>{
+    backup138Seq++;backup138Busy=false;
+    if($("backup138Key"))$("backup138Key").value="";
+    $("backup138PairBox")?.classList.add("hide");
+    backup138Controls(null);
+  };
+  function backup138Render(s){
+    const stale=s.paired&&(!s.last_seen||Date.now()-Date.parse(s.last_seen)>600000);
+    backup138Text("backup138State",s.enabled?(stale?"백업 실행 신호 확인 필요":"자동 백업 실행 중"):s.paired?"연동 승인 / 백업 시작 대기":"미연동 · 백업 중지");
+    backup138Text("backup138Verified",Number(s.verified||0).toLocaleString("ko-KR"));
+    backup138Text("backup138Queue",Number(s.queued||0).toLocaleString("ko-KR")+" / "+Number(s.working||0).toLocaleString("ko-KR"));
+    backup138Text("backup138Errors",Number(s.error||0).toLocaleString("ko-KR")+" / "+Number(s.changed||0).toLocaleString("ko-KR"));
+    backup138Text("backup138Inventory",Number(s.inventory_objects||0).toLocaleString("ko-KR"));
+    backup138Text("backup138Candidate",Number(s.candidate||0).toLocaleString("ko-KR"));
+    const dt=v=>v?new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):"아직 없음";
+    backup138Text("backup138Details","최근 자동 작업 신호: "+dt(s.last_seen)+"\n최근 저장소 점검: "+dt(s.last_scan)+"\n검증 완료 데이터: "+(Number(s.verified_bytes||0)/1e9).toFixed(2)+" GB · 미분류 객체: "+Number(s.unclassified||0).toLocaleString("ko-KR")+"건\n자동 정리: 꺼짐 (파일 삭제 불가)");
+    backup138Text("backup138Warning",s.last_issue?(backup138Label[s.last_issue]||"백업 연결 상태를 확인해주세요."):stale?"10분 이상 자동 작업 신호가 없습니다. Apps Script 연결을 확인해주세요.":s.error?"실패 파일이 있습니다. 원본은 삭제되지 않았으며 자동 재시도를 기다립니다.":"");
+    backup138Controls(s);
+  }
+  window.refreshBackup138=async()=>{
+    if(!backup138Visible()||backup138Busy)return;
+    const owner=session.user.id,seq=++backup138Seq;
+    try{
+      const {data,error}=await db.rpc("backup_admin_v138",{p_action:"status"});
+      if(seq!==backup138Seq||!backup138Visible()||session.user.id!==owner)return;
+      if(error)throw error;
+      backup138Render(data);
+    }catch(_){
+      if(seq===backup138Seq&&backup138Visible()&&session.user.id===owner){
+        backup138Controls(null);backup138Text("backup138State","백업 상태 조회 실패");
+        backup138Text("backup138Warning","V138 SQL 적용 및 연결 상태를 확인해주세요. 기존 파일은 변경되지 않았습니다.");
+      }
+    }
+  };
+  window.backup138Action=async action=>{
+    if(!backup138Visible()||backup138Busy||!["pair","start","pause","retry"].includes(action))return;
+    if(action==="pair"&&!confirm("연동 키를 새로 생성하면 기존 자동 백업 연결은 해제되고 백업이 중지됩니다. 계속할까요?"))return;
+    if(action==="start"&&!confirm("롤에듀 회사 전용 비공개 폴더로 기존 및 신규 파일의 복사를 시작합니다. 원본은 삭제하지 않습니다. 계속할까요?"))return;
+    if($("backup138Key"))$("backup138Key").value="";
+    $("backup138PairBox")?.classList.add("hide");
+    const owner=session.user.id,seq=++backup138Seq;
+    backup138Busy=true;backup138Controls(null);
+    try{
+      const {data,error}=await db.rpc("backup_admin_v138",{p_action:action});
+      if(seq!==backup138Seq||!backup138Visible()||session.user.id!==owner)return;
+      if(error)throw error;
+      if(action==="pair"){
+        $("backup138Key").value=data.token;
+        $("backup138PairBox").classList.remove("hide");
+        backup138Text("backup138State","연동 키 생성 완료 · Apps Script 설치 후 새로고침");
+      }else{
+        backup138Render(data);
+        notify(action==="start"?"자동 백업을 시작했습니다.":action==="pause"?"백업을 일시중지했습니다.":"오류 파일을 다시 대기열에 등록했습니다.");
+      }
+    }catch(e){if(seq===backup138Seq&&backup138Visible()&&session.user.id===owner)notify("백업 설정을 완료하지 못했습니다. 연결과 권한을 확인해주세요.");}
+    finally{if(seq===backup138Seq){backup138Busy=false;void window.refreshBackup138();}}
+  };
+  window.copyBackup138Key=async()=>{
+    if(!backup138Visible()||!$("backup138Key")?.value)return;
+    try{await navigator.clipboard.writeText($("backup138Key").value);notify("연동 키를 복사했습니다. Apps Script 속성에만 붙여넣어주세요.");}
+    catch(_){notify("복사에 실패했습니다. 연동 키를 직접 복사해주세요.");}
+  };
+  if(!recoveryTestFrameMode)window.setInterval(()=>{if(backup138Visible()&&!document.hidden)void window.refreshBackup138();},30000);
 
   document.addEventListener("DOMContentLoaded",()=>{initTeacherFloat127();init();},{once:true});
 })();

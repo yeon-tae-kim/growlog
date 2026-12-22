@@ -8962,8 +8962,40 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <div id="refund128Alert" class="refund128-alert" hidden><strong id="refund128AlertText">미처리 환불 요청</strong><button class="btn small" type="button" onclick="openRefund128Admin()">확인하기</button></div>
 <div id="adminUnlinkedV115" class="card" style="border:1px solid #ddd;margin-bottom:16px;padding:14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="adminUnlinkedStatusV115" role="status" style="flex:1">아이 미연결 학부모 확인 중…</strong><button type="button" class="btn ghost small" onclick="refreshAdminUnlinkedV115()">새로고침</button></div><details style="margin-top:8px"><summary>미연결 목록 및 연결 복구</summary><p class="muted">신규 가입 중 아이 또는 요청 수업 연결이 확인되지 않은 계정입니다. 정상적인 특강 아이 등록은 제외합니다. 보호자 확인 후 연결해주세요.</p><div id="adminUnlinkedListV115"></div></details><small id="adminUnlinkedUpdatedV115" class="muted"></small></div>
 <div class="card">
-<div class="mobile-hint">메뉴를 좌우로 밀어서 더 볼 수 있어요.</div><div class="tabs"><button class="tabbtn on" data-tab="classes">센터 관리</button><button class="tabbtn" data-tab="joinmanager">가입링크 관리</button><button class="tabbtn" data-tab="adminphotos">전체 수업 사진</button><button class="tabbtn" data-tab="recordcheck">강사 기록 점검</button><button class="tabbtn" data-tab="monthly">월간 기록 현황</button><button class="tabbtn" data-tab="members">회원 관리</button><button class="tabbtn" data-tab="loginstats">로그인 현황</button><button class="tabbtn" data-tab="recoverytest">연결 테스트</button><button class="tabbtn" data-tab="multi">수강생 관리</button><button class="tabbtn" data-tab="fees">블럭키트 대여비</button><button class="tabbtn" data-tab="refund128admin">대여비 환불요청 <span id="refund128Badge" class="badge warn" style="display:none">0</span></button><button class="tabbtn" data-tab="surveys">설문 결과</button><button class="tabbtn" data-tab="versionarchive">버전 보관소</button><button class="tabbtn" data-tab="feedback">학부모 문의</button></div>
+<div class="mobile-hint">메뉴를 좌우로 밀어서 더 볼 수 있어요.</div><div class="tabs"><button class="tabbtn on" data-tab="classes">센터 관리</button><button class="tabbtn" data-tab="joinmanager">가입링크 관리</button><button class="tabbtn" data-tab="adminphotos">전체 수업 사진</button><button class="tabbtn" data-tab="backup138admin">사진·영상 백업 관리</button><button class="tabbtn" data-tab="recordcheck">강사 기록 점검</button><button class="tabbtn" data-tab="monthly">월간 기록 현황</button><button class="tabbtn" data-tab="members">회원 관리</button><button class="tabbtn" data-tab="loginstats">로그인 현황</button><button class="tabbtn" data-tab="recoverytest">연결 테스트</button><button class="tabbtn" data-tab="multi">수강생 관리</button><button class="tabbtn" data-tab="fees">블럭키트 대여비</button><button class="tabbtn" data-tab="refund128admin">대여비 환불요청 <span id="refund128Badge" class="badge warn" style="display:none">0</span></button><button class="tabbtn" data-tab="surveys">설문 결과</button><button class="tabbtn" data-tab="versionarchive">버전 보관소</button><button class="tabbtn" data-tab="feedback">학부모 문의</button></div>
 
+<div class="panel" id="backup138admin">
+<h2>사진·영상 백업 관리</h2>
+<p class="muted">Google Drive 비공개 폴더에 자동 백업합니다. 파일 삭제는 아직 활성화되지 않았습니다.</p>
+<div class="card" style="margin:12px 0;padding:16px">
+  <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap"><strong id="backup138State" role="status">백업 상태를 확인해주세요.</strong><button type="button" class="btn ghost small" onclick="refreshBackup138()">새로고침</button><a class="btn ghost small" href="https://drive.google.com/drive/folders/10Kc2OnfNWLKj2ddrkUW_Fd37kBliQlLM" target="_blank" rel="noopener noreferrer">백업 폴더 열기</a></div>
+  <div class="grid three backup138-stats" style="margin:14px 0;gap:10px">
+    <div class="stat"><b id="backup138Verified">—</b><span>검증 완료 파일</span></div>
+    <div class="stat"><b id="backup138Queue">—</b><span>대기 / 처리 중</span></div>
+    <div class="stat"><b id="backup138Errors">—</b><span>오류 / 원본 변경</span></div>
+  </div>
+  <div class="grid two backup138-stats" style="margin:10px 0;gap:10px">
+    <div class="stat"><b id="backup138Inventory">—</b><span>저장소 현재 객체 수 (미리보기 포함)</span></div>
+    <div class="stat"><b id="backup138Candidate">—</b><span>6개월 경과·백업 검증 완료 후보 (삭제 안 함)</span></div>
+  </div>
+  <p class="muted" id="backup138Details" style="white-space:pre-line"></p>
+  <p id="backup138Warning" role="alert" style="color:#9a5915;white-space:pre-line"></p>
+  <div class="row" style="gap:8px;flex-wrap:wrap">
+    <button type="button" class="btn ghost" id="backup138Pair" disabled onclick="backup138Action('pair')">연동 키 생성</button>
+    <button type="button" class="btn" id="backup138Start" disabled onclick="backup138Action('start')">자동 백업 시작</button>
+    <button type="button" class="btn ghost" id="backup138Pause" disabled onclick="backup138Action('pause')">백업 일시중지</button>
+    <button type="button" class="btn ghost" id="backup138Retry" disabled onclick="backup138Action('retry')">실패 다시 시도</button>
+  </div>
+  <div id="backup138PairBox" class="hide" style="margin-top:12px;border:1px solid #edd4a5;border-radius:12px;padding:12px">
+    <label for="backup138Key">Google Apps Script 연동 키 (관리자 전용, 한 번만 표시)</label>
+    <input id="backup138Key" type="password" readonly autocomplete="off" style="width:100%;margin:8px 0">
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" type="button" onclick="copyBackup138Key()">키 복사</button><button class="btn ghost small" type="button" onclick="clearBackup138Pair();refreshBackup138()">닫기</button></div>
+    <p class="muted">Apps Script의 스크립트 속성에만 저장하세요. GitHub 또는 채팅에 올리지 마세요. 재생성하면 기존 연결은 해제됩니다.</p>
+  </div>
+  <p class="muted">신규 파일은 저장 완료 후 백업 대기열에 등록됩니다. 백업 작업은 매분 실행되며 Google 사용량 제한이나 장애에 따라 지연될 수 있습니다. 현재는 백업 전용 검증 단계로, 자동 정리 및 실제 복구는 추후 검증 후 활성화합니다.</p>
+</div>
+<style>@media(max-width:620px){.backup138-stats{grid-template-columns:1fr!important}}</style>
+</div>
 <div class="panel" id="refund128admin"><h2>대여비 환불요청 관리</h2><p class="muted">요청 내용을 확인하고 실제 송금 후 완료 처리해주세요. 이 버튼은 송금을 실행하지 않습니다.</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="refund128AdminFilter" onchange="refreshRefund128Admin()"><option value="pending">처리 대기</option><option value="completed">환불 완료</option><option value="rejected">반려</option><option value="all">전체</option></select><button class="btn ghost small" type="button" onclick="refreshRefund128Admin()">새로고침</button></div><p id="refund128AdminStatus" role="status" aria-live="polite" class="muted"></p><div id="refund128AdminList"></div></div>
 <div class="panel" id="versionarchive">
   <div class="version-archive-head">
@@ -9675,6 +9707,8 @@ document.querySelectorAll(".tabbtn").forEach(b=>b.onclick=()=>{
   b.classList.add("on");
   document.getElementById(b.dataset.tab).classList.add("on");
   if(b.dataset.tab!=="refund128admin") window.clearRefund128AdminDetails?.();
+  if(b.dataset.tab!=="backup138admin") window.clearBackup138Pair?.();
+  if(b.dataset.tab==="backup138admin") window.refreshBackup138?.();
   if(b.dataset.tab==="refund128admin") window.refreshRefund128Admin?.();
   if(b.dataset.tab==="joinmanager" && window.refreshJoinManager) window.refreshJoinManager();
   if(b.dataset.tab==="adminphotos" && window.loadAdminPhotoGallery) window.loadAdminPhotoGallery(true);
@@ -11649,7 +11683,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=137"></script>
+<script src="./app.js?v=138"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
