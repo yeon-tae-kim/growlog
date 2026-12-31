@@ -5362,6 +5362,19 @@ body.auth-modal-open .toast.show{
 </style>
 <style id="growlog-v34-photo-bulk-style">
 /* ===== Growlog v34 · parent multi-photo save only ===== */
+/* V141 parent photo date navigator */
+.parent-photo-date-nav141{display:grid;gap:8px;background:#f7faf8;border:1px solid #dfe8e1;border-radius:12px;padding:10px;margin:8px 0}
+.parent-photo-date-nav141.hide{display:none!important}
+.parent-photo-date-nav141 .muted{font-size:12px}
+.parent-photo-date-controls141{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px}
+.parent-photo-date-controls141 select{width:100%;min-width:0;font-size:14px;padding:8px 6px}
+.parent-photo-date-controls141 .btn{margin:0;padding:8px;white-space:nowrap}
+.parent-photo-past141{margin:2px 0 9px;font-size:12px}
+.parent-photo-batch-card{max-height:calc(100dvh - 36px);overflow-y:auto}
+.parent-photo-individual141{margin-top:10px;text-align:left}
+.parent-photo-individual141 summary{cursor:pointer;padding:7px;font-size:13px;font-weight:700}
+.parent-photo-individual141 .btn{font-size:12px;text-align:left}
+
 .parent-photo-bulk-toolbar{
   margin:10px 0 12px;padding:10px;border:1px solid #dfe7f4;border-radius:14px;background:#f8fbff;
   display:grid;gap:9px
@@ -8104,8 +8117,10 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 <h3 id="parentPhotoBatchTitle">사진 저장 준비 완료</h3>
 <p class="muted" id="parentPhotoBatchText">아래 버튼을 누르면 휴대폰의 저장/공유 메뉴가 열립니다.</p>
 <button class="btn" id="parentPhotoBatchShareBtn" onclick="openParentPhotoBatchShare()" type="button">갤러리에 저장하기</button>
-<button class="btn ghost" onclick="closeParentPhotoBatchSaveDialog()" type="button">취소</button>
-<p class="parent-photo-batch-help">사진은 JPG로 변환해 휴대폰에 전달합니다. 사진과 동영상이 함께 선택된 경우에는 호환성 문제를 막기 위해 서로 나누어 저장합니다.</p>
+<button class="btn hide" id="parentPhotoBatchZip141" onclick="downloadParentBatchZip141()" type="button">전체 다운로드 (ZIP)</button>
+<div class="hide parent-photo-individual141" id="parentPhotoBatchIndividual141"></div>
+<button class="btn ghost" onclick="closeParentPhotoBatchSaveDialog()" type="button">닫기</button>
+<p class="parent-photo-batch-help" id="parentPhotoBatchHelp141">사진과 동영상의 저장 방식은 기기에 따라 다를 수 있습니다.</p>
 </div>
 </div>
 <section aria-label="Growlog 소개" class="growlog-landing simple-landing split-landing" id="growlogLanding">
@@ -8548,7 +8563,16 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 </div>
 </div>
 <div class="card">
-<h2>📷 최근 수업 활동사진</h2>
+<h2>📷 수업 활동사진</h2>
+<div class="parent-photo-date-nav141 hide" id="parentPhotoDateNav141">
+  <div class="row between"><label for="parentPhotoDateSelect141"><b>수업 날짜 선택</b></label><span class="muted" id="parentPhotoDateCount141"></span></div>
+  <div class="parent-photo-date-controls141">
+    <button type="button" class="btn small ghost" id="parentPhotoOlder141" onclick="stepParentPhotoDate141(1)">‹ 이전</button>
+    <select id="parentPhotoDateSelect141" aria-label="활동사진 수업 날짜" onchange="changeParentPhotoDate141(this.value)" disabled></select>
+    <button type="button" class="btn small ghost" id="parentPhotoNewer141" onclick="stepParentPhotoDate141(-1)">다음 ›</button>
+  </div>
+</div>
+<button type="button" class="btn small ghost parent-photo-past141" onclick="openParentCourseHistory141()">지난 학기 사진 보기 ↓</button>
 <div aria-label="활동사진 여러 장 저장" class="parent-photo-bulk-toolbar hide" id="parentPhotoBulkToolbar">
 <div class="parent-photo-bulk-row">
 <label class="parent-photo-select-all">
@@ -11683,7 +11707,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=138"></script>
+<script src="./app.js?v=141"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>

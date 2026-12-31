@@ -69,6 +69,8 @@
   let parentPhotoSelectedIds = new Set();
   let parentPreparedShareFiles = [];
   let parentPreparedShareLabel = "";
+  let parentPhotoDateState141=null, parentPhotoDateSeq141=0, parentBatchSeq141=0;
+  let parentPreparedBatch141=null, parentBatchBusy141=false;
   let accountEditableChildren = [];
   const AUTO_ABSENCE_START_DATE = "2026-10-29";
   const photoSignedUrlCache = new Map();
@@ -2538,6 +2540,7 @@
   };
 
   async function logout(){
+    clearParentPhotoNavigation141();
     window.clearBackup138Pair?.();
     if (!db) return;
     await db.auth.signOut();
@@ -3104,6 +3107,7 @@
     $("parentTrialExperience")?.classList.add("hide");
     $("parentRegularRegistration")?.classList.add("hide");
     $("parentMainRegisterTab")?.classList.add("hide");
+    clearParentPhotoNavigation141();
     activeClass=null;
     $("parentMainTabs")?.classList.add("hide");
     parentMainView="regular";
@@ -3195,7 +3199,7 @@
   window.changeParentActiveClass=async function(classId){
     const enr=parentActiveEnrollments.find(e=>e.class_id===classId);
     if(!enr)return;
-    parentViewGeneration123++;parentLatestRenderSeq122++;clearParentRelation123();
+    parentViewGeneration123++;parentLatestRenderSeq122++;clearParentRelation123();clearParentPhotoNavigation141();
     $("parentTodayContent")?.classList.add("hide");
     activeEnrollment=enr;
     activeClass=enr.classes||null;
@@ -4065,6 +4069,7 @@
   }
   function resetParentView123(){
     parentViewGeneration123++; parentLatestRenderSeq122++;
+    clearParentPhotoNavigation141();
     clearParentRelation123();
     for(const id of ["parentTodayContent","parentAbsentNotice","feeNotice","parentCompletionCard","parentNextClassCard","parentInquiryCard","parentActiveClassSwitcher","parentTrialExperience","parentRegularRegistration"])$(id)?.classList.add("hide");
     for(const id of ["parentBehaviorText","parentBehaviorDesc","parentMissionText","parentExpansionList","parentGrowthDate122","parentPhotoCaption","parentActivityPhotos","prodCourseList","parentTrialPhotos","parentFeeDepositor"])if($(id))$(id).textContent="";
@@ -4241,6 +4246,7 @@
   }
   async function renderParentToday(course=activeClass,{completed=false}={}){
     const seq=++parentLatestRenderSeq122;
+    clearParentPhotoNavigation141();
     const child=activeChild, today=todayISO(), currentClassId=activeClass?.id||null;
     const actor135=session?.user?.id;
     const current=()=>seq===parentLatestRenderSeq122 && !!actor135 && session?.user?.id===actor135 && activeChild?.id===child?.id && (activeClass?.id||null)===currentClassId;
@@ -4253,7 +4259,7 @@
     $("parentAbsentNotice")?.classList.add("hide");
     const [recordRes,photoRes,attRes]=await Promise.all([
       db.from("growth_records").select("*").eq("child_id",child.id).eq("class_id",course.id).lte("lesson_date",today).order("lesson_date",{ascending:false}).limit(1),
-      db.from("photo_assignments").select("child_id,photo_id,photos!inner(id,storage_path,thumbnail_path,lesson_date,class_id)").eq("child_id",child.id).eq("photos.class_id",course.id).lte("photos.lesson_date",today),
+      historyPages124((a,b)=>db.from("photo_assignments").select("child_id,photo_id,photos!inner(id,storage_path,thumbnail_path,lesson_date,class_id)").eq("child_id",child.id).eq("photos.class_id",course.id).lte("photos.lesson_date",today).order("photo_id").range(a,b),current).then(data=>({data}),error=>({error})),
       db.from("attendance").select("status,lesson_date").eq("child_id",child.id).eq("class_id",course.id).eq("lesson_date",today).maybeSingle()
     ]);
     if(!current())return;
@@ -4312,8 +4318,74 @@
       if($("parentMissionText")) $("parentMissionText").textContent="수업 기록이 등록되면 질문 미션도 함께 보여요.";
       if($("parentExpansionList")) $("parentExpansionList").innerHTML="";
     }
-    await renderParentPhotos(photoDate,{child,course,assignments,current});
+    await setupParentPhotoDates141({child,course,assignments,current,today});
   }
+
+  // V141 photo-only hotfix; never fetch other pupils' media or future dates.
+  function parentPhotoDates141(assignments,childId,classId,today){
+    const dates=new Map(),seen=new Set();
+    for(const a of assignments||[]){
+      const p=a.photos,d=p?.lesson_date;
+      if(a.child_id!==childId||p?.class_id!==classId||!p.id||seen.has(p.id)||
+         typeof d!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>today)continue;
+      seen.add(p.id);dates.set(d,(dates.get(d)||0)+1);
+    }
+    return [...dates].sort((a,b)=>b[0].localeCompare(a[0])).map(([date,count])=>({date,count}));
+  }
+  function invalidateParentBatch141(){
+    parentBatchSeq141++;parentBatchBusy141=false;
+    window.closeParentPhotoBatchSaveDialog?.();
+    for(const id of ["parentPhotoSaveSelectedBtn","parentPhotoSaveAllBtn"]){
+      const b=$(id);if(b?.dataset.defaultText)b.textContent=b.dataset.defaultText;
+    }
+    resetParentPhotoBulkState();
+  }
+  function clearParentPhotoNavigation141(){
+    parentPhotoDateState141=null;parentPhotoDateSeq141++;
+    invalidateParentBatch141();
+    $("parentPhotoDateNav141")?.classList.add("hide");
+    const select=$("parentPhotoDateSelect141");if(select){select.replaceChildren();select.disabled=true;}
+    $("parentPhotoOlder141")?.setAttribute("disabled","");
+    $("parentPhotoNewer141")?.setAttribute("disabled","");
+    window.closeParentPhotoViewer?.();
+  }
+  async function setupParentPhotoDates141({child,course,assignments,current,today}){
+    if(!current())return;
+    const dates=parentPhotoDates141(assignments,child.id,course.id,today);
+    parentPhotoDateState141={child,course,assignments,current,dates};
+    const select=$("parentPhotoDateSelect141");
+    if(select){
+      select.replaceChildren();
+      for(const entry of dates)select.add(new Option(entry.date.replace(/-/g,".")+" · "+entry.count+"개",entry.date));
+      select.disabled=!dates.length;
+    }
+    $("parentPhotoDateNav141")?.classList.toggle("hide",!dates.length);
+    if($("parentPhotoDateCount141"))$("parentPhotoDateCount141").textContent="사진이 등록된 수업 "+dates.length+"일";
+    if(dates.length)await window.changeParentPhotoDate141(dates[0].date);
+    else await renderParentPhotos(null,{child,course,assignments,current});
+  }
+  window.changeParentPhotoDate141=async function(date){
+    const state=parentPhotoDateState141;
+    if(!state||!state.current()||!state.dates.some(x=>x.date===date))return;
+    const seq=++parentPhotoDateSeq141;
+    const current=()=>seq===parentPhotoDateSeq141&&parentPhotoDateState141===state&&state.current();
+    invalidateParentBatch141();window.closeParentPhotoViewer?.();
+    const i=state.dates.findIndex(x=>x.date===date),select=$("parentPhotoDateSelect141");
+    if(select)select.value=date;
+    if($("parentPhotoOlder141"))$("parentPhotoOlder141").disabled=i>=state.dates.length-1;
+    if($("parentPhotoNewer141"))$("parentPhotoNewer141").disabled=i<=0;
+    if($("parentPhotoCaption"))$("parentPhotoCaption").textContent=date+" 수업 · 우리 아이에게 연결된 활동자료";
+    await renderParentPhotos(date,{child:state.child,course:state.course,assignments:state.assignments,current});
+  };
+  window.stepParentPhotoDate141=function(step){
+    const state=parentPhotoDateState141;
+    if(!state||!state.current())return;
+    const i=state.dates.findIndex(x=>x.date===$("parentPhotoDateSelect141")?.value);
+    const target=state.dates[i+step];if(i>=0&&target)return window.changeParentPhotoDate141(target.date);
+  };
+  window.openParentCourseHistory141=function(){
+    $("parentCourseCard")?.scrollIntoView({behavior:"smooth",block:"start"});
+  };
 
   function isVideoMedia(value){
     if(!value)return false;
@@ -4633,7 +4705,8 @@
       all.indeterminate=selected>0 && selected<total;
     }
     if($("parentPhotoSelectionCount")) $("parentPhotoSelectionCount").textContent=`${selected}개 선택`;
-    if($("parentPhotoSaveSelectedBtn")) $("parentPhotoSaveSelectedBtn").disabled=selected===0;
+    if($("parentPhotoSaveSelectedBtn")) $("parentPhotoSaveSelectedBtn").disabled=selected===0||parentBatchBusy141;
+    if($("parentPhotoSaveAllBtn")) $("parentPhotoSaveAllBtn").disabled=total===0||parentBatchBusy141;
     qAll("#parentActivityPhotos .prod-photo-card[data-photo-id]").forEach(card=>{
       const id=card.dataset.photoId;
       const checked=parentPhotoSelectedIds.has(id);
@@ -4659,39 +4732,56 @@
     }
   }
 
-  async function fetchParentPhotoFiles(items,onProgress){
+  async function fetchParentPhotoFiles(items,onProgress,{current=()=>true,childName="아이"}={}){
     const ordered=(items||[]).slice();
-    const files=new Array(ordered.length);
+    const files=new Array(ordered.length),failures=[];
     let cursor=0,done=0;
-    const workers=Array.from({length:Math.min(3,ordered.length)},async()=>{
-      while(true){
-        const i=cursor++;
-        if(i>=ordered.length)break;
+    const workers=Array.from({length:Math.min(2,ordered.length)},async()=>{
+      while(current()){
+        const i=cursor++;if(i>=ordered.length)break;
         const item=ordered[i];
-        const url=await signedUrl(item.storagePath,21600);
-        const res=await fetch(url);
-        if(!res.ok)throw new Error("원본 자료를 불러오지 못했습니다.");
-        const blob=await res.blob();
-        const child=sanitizePhotoFilenamePart(activeChild?.name||"아이");
-        const date=sanitizePhotoFilenamePart(item.date||todayISO());
-        const video=isVideoMedia(item.storagePath) || String(blob.type||"").toLowerCase().startsWith("video/");
-        const ext=video?parentPhotoExtension(blob.type,item.storagePath):"jpg";
-        const filename=`${child}_${date}_${String(i+1).padStart(2,"0")}.${ext}`;
-        files[i]=await makeParentCompatibleFile(blob,filename,video);
-        done++;
-        if(onProgress)onProgress(done,ordered.length);
+        try{
+          const url=await signedUrl(item.storagePath,21600);
+          if(!current())return;
+          const controller=typeof AbortController!=="undefined"?new AbortController():null;
+          const timer=controller?setTimeout(()=>controller.abort(),90000):null;
+          let blob;
+          try{
+            const res=await fetch(url,controller?{signal:controller.signal}:{});
+            if(!res.ok)throw new Error("원본 자료 조회 실패");
+            blob=await res.blob();
+            if(!blob.size)throw new Error("빈 파일");
+            if(blob.type&& !/^(image\/|video\/|application\/octet-stream)/i.test(blob.type))throw new Error("지원하지 않는 원본 형식");
+          }finally{if(timer)clearTimeout(timer);}
+          if(!current())return;
+          const date=sanitizePhotoFilenamePart(item.date||todayISO());
+          const base=`${sanitizePhotoFilenamePart(childName)}_${date}_${String(i+1).padStart(2,"0")}`;
+          const video=isVideoMedia(item.storagePath)||String(blob.type||"").toLowerCase().startsWith("video/");
+          const ext=parentPhotoExtension(blob.type,item.storagePath);
+          if(video){files[i]=await makeParentCompatibleFile(blob,base+"."+ext,true);}
+          else if(String(blob.type).toLowerCase()==="image/jpeg"||((!blob.type||blob.type==="application/octet-stream")&&/\.jpe?g$/i.test(item.storagePath))){
+            files[i]=new File([blob],base+".jpg",{type:"image/jpeg"});
+          }else{
+            try{files[i]=await makeParentCompatibleFile(blob,base+"."+ext,false);}
+            catch(_){files[i]=new File([blob],base+"."+ext,{type:blob.type||"application/octet-stream"});}
+          }
+          if(!current())return;
+        }catch(_){
+          if(!current())return;
+          failures.push({index:i+1});
+        }finally{if(current()){done++;if(onProgress)onProgress(done,ordered.length);}}
       }
     });
     await Promise.all(workers);
-    return files.filter(Boolean);
+    return {files:files.filter(Boolean),failures:failures.sort((a,b)=>a.index-b.index)};
   }
 
   function crc32Bytes(bytes){
+    const table=crc32Bytes.table||(crc32Bytes.table=Uint32Array.from({length:256},(_,i)=>{
+      let n=i;for(let j=0;j<8;j++)n=(n>>>1)^((n&1)?0xedb88320:0);return n>>>0;
+    }));
     let crc=0xffffffff;
-    for(let i=0;i<bytes.length;i++){
-      crc^=bytes[i];
-      for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
-    }
+    for(let i=0;i<bytes.length;i++)crc=(crc>>>8)^table[(crc^bytes[i])&255];
     return (crc^0xffffffff)>>>0;
   }
 
@@ -4744,10 +4834,11 @@
     const a=document.createElement("a");
     a.href=url;a.download=filename;a.rel="noopener";a.style.display="none";
     document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),3000);
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
 
-  function openParentPhotoBatchDialog(files,label){
+  function openParentPhotoBatchDialog(files,label,options=null){
+    parentPreparedBatch141=options;
     parentPreparedShareFiles=files;
     parentPreparedShareLabel=label||"Growlog 활동자료";
     const dialog=$("parentPhotoBatchSaveDialog");
@@ -4756,7 +4847,28 @@
     const photoCount=files.filter(file=>String(file.type||"").startsWith("image/")).length;
     const videoCount=files.length-photoCount;
     const photoFiles=files.filter(file=>String(file.type||"").startsWith("image/"));
-    const canFileShare=!!(photoFiles.length&&navigator.share&&navigator.canShare&&navigator.canShare({files:photoFiles}));
+    let canFileShare=false;
+    try{canFileShare=!!(photoFiles.length&&navigator.share&&navigator.canShare&&navigator.canShare({files:photoFiles}));}catch(_){}
+    const zipBtn=$("parentPhotoBatchZip141"),individual=$("parentPhotoBatchIndividual141"),help=$("parentPhotoBatchHelp141");
+    zipBtn?.classList.add("hide");individual?.classList.add("hide");if(individual)individual.replaceChildren();
+    if(shareBtn)shareBtn.classList.remove("hide");
+    if(help)help.textContent="사진과 동영상의 저장 방식은 기기에 따라 다를 수 있습니다.";
+    if(options){
+      const failed=options.failures?.length||0;
+      if(title)title.textContent=failed?"자료 "+files.length+"개 준비 · "+failed+"개 확인 필요":"자료 "+files.length+"개 준비 완료";
+      if(text)text.textContent=(failed?failed+"개는 원본을 불러오지 못했어요. 가능한 자료부터 저장해주세요. ":"")+
+        (options.zip?"전체 자료를 ZIP 파일 하나로 저장할 수 있어요.":"개별 파일을 선택하여 저장해주세요.");
+      if(shareBtn){shareBtn.textContent="사진 갤러리로 공유";shareBtn.classList.toggle("hide",!canFileShare);}
+      if(zipBtn&&options.zip){zipBtn.textContent="전체 다운로드 (ZIP)";zipBtn.classList.remove("hide");}
+      if(individual){
+        const details=document.createElement("details"),summary=document.createElement("summary");summary.textContent="개별 파일 저장 ("+files.length+"개)";
+        details.append(summary);
+        files.forEach((f,i)=>{const b=document.createElement("button");b.className="btn small sec";b.type="button";b.textContent=(i+1)+"번 "+(String(f.type).startsWith("video/")?"동영상":"사진")+" 저장";b.onclick=()=>{if(options.current())downloadBlob(f,f.name);};details.append(b);});
+        individual.append(details);individual.classList.remove("hide");
+      }
+      if(help)help.textContent="저장이 안 되면 카카오톡 등 앱 내부 브라우저 대신 Chrome 또는 Safari에서 Growlog를 열어주세요. ZIP은 휴대폰의 파일/다운로드 앱에서 압축을 풀 수 있어요.";
+      dialog?.classList.remove("hide");return;
+    }
     if(text){
       if(photoCount && videoCount){
         text.textContent=`사진 ${photoCount}장은 JPG로 저장 메뉴를 열고, 동영상 ${videoCount}개는 별도 파일로 내려받습니다.`;
@@ -4776,6 +4888,14 @@
     $("parentPhotoBatchSaveDialog")?.classList.add("hide");
     parentPreparedShareFiles=[];
     parentPreparedShareLabel="";
+    parentPreparedBatch141=null;
+    $("parentPhotoBatchIndividual141")?.replaceChildren();
+  };
+  window.downloadParentBatchZip141=function(){
+    const batch=parentPreparedBatch141;
+    if(!batch?.zip||!batch.current())return;
+    downloadBlob(batch.zip,batch.filename);
+    notify("ZIP 다운로드를 요청했어요. 파일/다운로드 앱을 확인해주세요.");
   };
 
   async function fallbackDownloadPhotoFiles(files){
@@ -4791,6 +4911,17 @@
     const btn=$("parentPhotoBatchShareBtn");
     if(btn)btn.disabled=true;
     try{
+      const custom=parentPreparedBatch141;
+      if(custom){
+        if(!custom.current())return;
+        const photos=files.filter(f=>String(f.type||"").startsWith("image/"));
+        if(!photos.length||!navigator.share||!navigator.canShare||!navigator.canShare({files:photos})){
+          notify("이 기기에서는 ZIP 또는 개별 저장 버튼을 이용해주세요.");return;
+        }
+        await navigator.share({files:photos,title:parentPreparedShareLabel||"Growlog 활동사진"});
+        if(custom.current())notify("휴대폰 공유 메뉴에서 갤러리 또는 사진 저장을 선택해주세요.");
+        return;
+      }
       const photoFiles=files.filter(file=>String(file.type||"").startsWith("image/"));
       const videoFiles=files.filter(file=>!String(file.type||"").startsWith("image/"));
 
@@ -4815,7 +4946,7 @@
 
       closeParentPhotoBatchSaveDialog();
     }catch(e){
-      if(e?.name!=="AbortError")notify("저장 메뉴를 열지 못했습니다. 다시 시도해주세요.");
+      if(e?.name!=="AbortError")notify(parentPreparedBatch141?"공유 메뉴를 열지 못했어요. ZIP 또는 개별 저장을 이용해주세요.":"저장 메뉴를 열지 못했습니다. 다시 시도해주세요.");
     }finally{
       if(btn)btn.disabled=false;
     }
@@ -4823,44 +4954,48 @@
 
   async function saveParentPhotoItems(items,button,label){
     if(!items?.length)return notify("저장할 자료를 선택해주세요.");
-    setPhotoBatchBusy(button,true,"준비 0/"+items.length);
+    if(parentBatchBusy141)return;
+    const ctx=parentContext123(),generation=++parentBatchSeq141,classId=activeClass?.id||null;
+    const current=()=>generation===parentBatchSeq141&&ctx.current()&&(activeClass?.id||null)===classId;
+    if(!current())return;
+    const selected=items.slice(),childName=ctx.child.name;
+    parentBatchBusy141=true;window.closeParentPhotoBatchSaveDialog();
+    setPhotoBatchBusy(button,true,"준비 0/"+selected.length);
     try{
-      const files=await fetchParentPhotoFiles(items,(done,total)=>{
-        if(button)button.textContent=`준비 ${done}/${total}`;
-      });
-      if(!files.length)throw new Error("저장할 자료를 불러오지 못했습니다.");
-
-      if(parentPhotoMobileLike()){
-        // 모바일의 네이티브 공유 API는 실제 버튼 클릭에서 호출되어야 가장 안정적이므로
-        // 원본을 준비한 뒤 한 번 더 누르는 저장 전용 창을 띄웁니다.
-        openParentPhotoBatchDialog(files,label);
-      }else{
-        if(files.length===1){
-          downloadBlob(files[0],files[0].name);
-        }else{
-          if(button)button.textContent="ZIP 만드는 중...";
-          const zip=await makeStoredZip(files);
-          const child=sanitizePhotoFilenamePart(activeChild?.name||"아이");
-          const date=sanitizePhotoFilenamePart(items[0]?.date||todayISO());
-          downloadBlob(zip,`${child}_${date}_활동자료_${files.length}개.zip`);
-        }
-        notify(`${files.length}개 다운로드를 시작했습니다.`);
+      const {files,failures}=await fetchParentPhotoFiles(selected,(done,total)=>{
+        if(current()&&button)button.textContent=`준비 ${done}/${total}`;
+      },{current,childName});
+      if(!current())return;
+      if(!files.length){notify("원본을 불러오지 못했어요. 새로고침하거나 Chrome/Safari로 다시 시도해주세요.");return;}
+      let zip=null;
+      // Upper memory bound: original large videos remain individually downloadable.
+      if(files.reduce((sum,f)=>sum+f.size,0)<=160*1024*1024){
+        if(button)button.textContent="ZIP 준비 중...";
+        try{zip=await makeStoredZip(files);}catch(_){}
       }
+      if(!current())return;
+      const date=sanitizePhotoFilenamePart(selected[0]?.date||todayISO());
+      const filename=`${sanitizePhotoFilenamePart(childName)}_${date}_활동자료_${files.length}개.zip`;
+      openParentPhotoBatchDialog(files,label,{current,zip,filename,failures});
     }catch(e){
-      console.warn("parent photo batch save",e);
-      notify(e?.message||"자료를 저장하지 못했습니다. 잠시 후 다시 시도해주세요.");
+      if(current())notify("자료를 준비하지 못했습니다. 잠시 후 다시 시도해주세요.");
     }finally{
-      setPhotoBatchBusy(button,false);
-      syncParentPhotoBulkToolbar();
+      if(current()){
+        parentBatchBusy141=false;setPhotoBatchBusy(button,false);syncParentPhotoBulkToolbar();
+      }else if(button&&button.id!=="parentPhotoSaveAllBtn"&&button.id!=="parentPhotoSaveSelectedBtn"){
+        button.disabled=false;if(button.dataset.defaultText)button.textContent=button.dataset.defaultText;
+      }
     }
   }
 
   window.saveSelectedParentPhotos=function(){
+    if(!parentPhotoDateState141?.current())return;
     const items=parentPhotoBulkItems.filter(x=>parentPhotoSelectedIds.has(x.id));
     return saveParentPhotoItems(items,$("parentPhotoSaveSelectedBtn"),"Growlog 선택 활동자료");
   };
 
   window.saveAllParentPhotos=function(){
+    if(!parentPhotoDateState141?.current())return;
     return saveParentPhotoItems(parentPhotoBulkItems,$("parentPhotoSaveAllBtn"),"Growlog 전체 활동자료");
   };
 
@@ -4872,12 +5007,12 @@
     if(!child||!course||!current())return;
     let data=assignments;
     if(data===null){
-      const result=await db.from("photo_assignments").select("photo_id,photos(id,storage_path,thumbnail_path,lesson_date,class_id)").eq("child_id",child.id);
+      const result=await db.from("photo_assignments").select("child_id,photo_id,photos(id,storage_path,thumbnail_path,lesson_date,class_id)").eq("child_id",child.id);
       if(result.error)throw result.error;
       data=result.data;
     }
     if(!current())return;
-    const rows=(data||[]).filter(x=>date && x.photos?.lesson_date===date && x.photos?.class_id===course.id);
+    const rows=[...new Map((data||[]).filter(x=>date && x.child_id===child.id && x.photos?.id && x.photos.lesson_date===date && x.photos.class_id===course.id).map(x=>[x.photos.id,x])).values()];
     if(!rows.length){
       pool.innerHTML='<div class="photo-empty">연결된 활동사진·동영상이 아직 없습니다.</div>';
       syncParentPhotoBulkToolbar();
@@ -4887,7 +5022,9 @@
     markParentRecordViewedForPwa();
 
     // 목록에서는 가벼운 썸네일 주소를 한 번에 받아 빠르게 보여주고, 원본은 보기/저장할 때만 불러옵니다.
-    const fastRows=await signedThumbnailListFast(rows.map(x=>x.photos));
+    let fastRows;
+    try{fastRows=await signedThumbnailListFast(rows.map(x=>x.photos));}
+    catch(_){fastRows=[];}
     if(!current())return;
     const fastById=new Map(fastRows.map(x=>[x.id,x]));
     pool.innerHTML="";
@@ -4896,7 +5033,6 @@
     for(const row of rows){
       const photo=fastById.get(row.photos.id)||row.photos;
       const thumbUrl=photo.url||"";
-      if(!thumbUrl)continue;
       visibleCount++;
       const item={
         id:String(row.photos.id),
@@ -4909,9 +5045,9 @@
       div.className="photo prod-photo-card";
       div.dataset.photoId=item.id;
       const isVideo=isVideoMedia(row.photos.storage_path);
-      const mediaPreview=isVideo && !row.photos.thumbnail_path
+      const mediaPreview=thumbUrl && isVideo && !row.photos.thumbnail_path
         ? `<video src="${thumbUrl}" muted playsinline preload="metadata" aria-label="활동동영상 ${visibleCount}"></video>`
-        : `<img src="${thumbUrl}" alt="활동${isVideo?"동영상":"사진"} ${visibleCount}" loading="lazy" decoding="async">`;
+        : (thumbUrl?`<img src="${escape(thumbUrl)}" alt="활동${isVideo?"동영상":"사진"} ${visibleCount}" loading="lazy" decoding="async">`:'<div class="photo-empty">미리보기 확인 필요</div>');
       div.innerHTML=`${mediaPreview}${isVideo?'<span class="parent-media-play">▶</span><span class="parent-media-kind">동영상</span>':""}`;
 
       const select=document.createElement("label");
@@ -5046,7 +5182,7 @@
     const old=$("parentCourseCard") || $("courseSummer")?.closest(".card");
     if(!old||!child||!current()) return;
     old.id="parentCourseCard";
-    old.innerHTML='<h2>📚 수강 기록</h2><div id="prodCourseList"><div class="prod-loading-card">학기별 수강 기록을 확인 중...</div></div>';
+    old.innerHTML='<h2>📚 수강 기록</h2><p class="muted" style="font-size:12px;margin:0 0 10px">학기·수강반을 눌러 날짜별 성장기록과 활동사진을 확인하세요.</p><div id="prodCourseList"><div class="prod-loading-card">학기별 수강 기록을 확인 중...</div></div>';
     const list=$("prodCourseList");
     const valid=Array.from(new Map(enrollments.filter(e=>e.classes&&e.class_id===e.classes.id).map(e=>[e.class_id,e])).values());
     if(!valid.length){list.innerHTML='<div class="prod-empty">수강 기록이 없습니다.</div>';return;}
