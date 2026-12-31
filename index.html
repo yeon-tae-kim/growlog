@@ -8001,6 +8001,108 @@ body.teacher-trial-work #activeTeacherRecordDateBadge{
 #teacherFloatName127{font-weight:700;font-size:14px;overflow-wrap:anywhere}#teacherFloatAge127{font-size:11px;color:#687b70;margin-left:5px;white-space:nowrap}#teacherFloatStatus127{display:block;font-size:11px;color:#687b70}#teacherFloatButton127{font-size:12px;padding:8px 12px;flex-shrink:0;min-height:36px;width:auto;max-width:100%;white-space:nowrap}
 @media(max-width:700px){#teacherFloatingSave127{right:max(8px,env(safe-area-inset-right,0px));max-width:calc(100vw - 16px);gap:6px;padding:6px 8px}#teacherFloatName127{font-size:13px}#teacherFloatButton127{padding:7px 9px}}
 </style>
+<style id="v142-parent-photo-layout">
+/* V142: contain parent galleries and normalize thumbnail dimensions. */
+#parentTodayContent > .card,
+#parentCourseCard,
+#parentCourseCard #prodCourseList,
+#parentCourseCard .prod-course-block,
+#parentCourseCard .prod-history-row {
+  min-width: 0 !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+#parent #parentActivityPhotos,
+#parent #parentCourseCard .prod-history-photos {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 108px), 1fr)) !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  gap: 8px !important;
+  justify-items: stretch !important;
+  align-items: start !important;
+}
+#parent #parentActivityPhotos > .prod-photo-card,
+#parent #parentCourseCard .prod-history-photos > .prod-photo-card {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  aspect-ratio: 1 / 1 !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  align-self: start !important;
+  isolation: isolate;
+}
+#parent #parentActivityPhotos > .prod-photo-card > :is(img, video),
+#parent #parentCourseCard .prod-history-photos > .prod-photo-card > :is(img, video) {
+  position: absolute !important;
+  inset: 0 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  aspect-ratio: auto !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: inherit !important;
+  margin: 0 !important;
+}
+#parent #parentActivityPhotos > .prod-photo-card.parent-photo-selected,
+#parent #parentCourseCard .prod-history-photos > .prod-photo-card.parent-photo-selected {
+  outline: 3px solid #6381df !important;
+  outline-offset: -3px !important;
+}
+#parent #parentActivityPhotos > .prod-photo-card.parent-photo-selected::after,
+#parent #parentCourseCard .prod-history-photos > .prod-photo-card.parent-photo-selected::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  border: 3px solid #6381df;
+  border-radius: inherit;
+  pointer-events: none;
+}
+#parent #parentActivityPhotos > .photo-empty,
+#parent #parentCourseCard .prod-history-photos > .photo-empty {
+  min-width: 0;
+  grid-column: 1 / -1;
+}
+#parent #parentActivityPhotos > .prod-photo-card > .photo-empty,
+#parent #parentCourseCard .prod-history-photos > .prod-photo-card > .photo-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  overflow-wrap: anywhere;
+  border-radius: inherit;
+}
+#parent #parentCourseCard .prod-history-photos > .prod-photo-card > .muted {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 6;
+  padding: 5px;
+  background: rgba(255,255,255,.94);
+  color: #4a4a4a;
+  font-size: 11px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+</style>
 </head>
 <body class="prod-auth-pending">
 <header class="top">
@@ -11707,7 +11809,7 @@ renderTeacherUploadPreview();
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
-<script src="./app.js?v=141"></script>
+<script src="./app.js?v=142"></script>
 <div aria-label="Growlog 앱 설치 안내" id="growlogPwaInstallBar" role="region">
 <img alt="" class="pwa-app-icon" src="./growlog-icon-192-v39.png"/>
 <div class="pwa-copy"><b>Growlog를 앱처럼 사용해보세요</b><span>홈 화면에서 한 번에 바로 들어올 수 있어요.</span></div>
